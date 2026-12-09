@@ -1,6 +1,6 @@
 # GitHub Wiki Sources
 
-This folder stores the version-controlled landing page and navigation for the
+This folder stores the version-controlled user guide, landing page, and navigation for the
 Catalog BOM GitHub Wiki. It is not automatically published by pushing this main
 repository. GitHub stores the native Wiki in a separate `catalogbom.wiki.git`
 repository.
@@ -8,12 +8,13 @@ repository.
 ## Files
 
 - [Home.md](Home.md): wiki home page.
+- [User-Guide.md](User-Guide.md): canonical user guide published as a native Wiki page.
 - [_Sidebar.md](_Sidebar.md): shared wiki navigation.
 - [_Footer.md](_Footer.md): shared wiki footer.
 
-The wiki links to [the user guide](../docs/userguide.md) and
-[the architecture](../docs/architecture.md) in the main repository instead of
-duplicating them. Keep those canonical documents current alongside code changes.
+The user guide lives only in [User-Guide.md](User-Guide.md); there is no duplicate
+guide under docs. [The architecture](../docs/architecture.md) stays in the main
+repository and is linked from Wiki pages. Keep both current alongside code changes.
 Absolute GitHub links in the published pages work independently of this folder
 and the wiki clone location. This README is maintainer guidance, not a wiki page
 to publish.
@@ -32,9 +33,9 @@ git clone https://github.com/lukefeil/catalogbom.wiki.git ../catalogbom-wiki
 4. Copy only the publishable pages, review them, commit, and push in that clone:
 
 ```sh
-cp wiki/Home.md wiki/_Sidebar.md wiki/_Footer.md ../catalogbom-wiki/
+cp wiki/Home.md wiki/User-Guide.md wiki/_Sidebar.md wiki/_Footer.md ../catalogbom-wiki/
 git -C ../catalogbom-wiki diff
-git -C ../catalogbom-wiki add Home.md _Sidebar.md _Footer.md
+git -C ../catalogbom-wiki add Home.md User-Guide.md _Sidebar.md _Footer.md
 git -C ../catalogbom-wiki commit -m "Publish Catalog BOM wiki navigation"
 git -C ../catalogbom-wiki push
 ```

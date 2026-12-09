@@ -1,4 +1,6 @@
-"""Internal catalog dependencies and undoable assignments without GUI imports."""
+"""Internal dependencies and catalog assignments on parts and material lines."""
+
+import math
 
 SETTINGS_NAME = "CatalogBOMSettings"
 MAX_QUANTITY = 2147483647
@@ -53,7 +55,7 @@ def documentDependsOn(document, dependencyDocument):
     return False
 
 
-def saveCatalogSpreadsheet(document, spreadsheet):
+def saveCatalogSpreadsheet(document, spreadsheet, manageTransaction=True):
     """Persist an internal spreadsheet dependency; catalog choice is a global preference."""
     if spreadsheet is None or not spreadsheet.isDerivedFrom("Spreadsheet::Sheet"):
         raise ValueError("Select a spreadsheet object.")
@@ -68,7 +70,8 @@ def saveCatalogSpreadsheet(document, spreadsheet):
         if settingsObject.CatalogSpreadsheet is spreadsheet:
             hideCatalogDependency(settingsObject)
             return
-    document.openTransaction("Catalog BOM dependency")
+    if manageTransaction:
+        document.openTransaction("Catalog BOM dependency")
     try:
         if settingsObject is None:
             settingsObject = document.addObject("App::FeaturePython", SETTINGS_NAME)
@@ -80,10 +83,12 @@ def saveCatalogSpreadsheet(document, spreadsheet):
         hideCatalogDependency(settingsObject)
         if "CatalogPath" in settingsObject.PropertiesList:
             settingsObject.removeProperty("CatalogPath")
-        document.recompute()
-        document.commitTransaction()
+        if manageTransaction:
+            document.recompute()
+            document.commitTransaction()
     except Exception:
-        document.abortTransaction()
+        if manageTransaction:
+            document.abortTransaction()
         raise
 
 
@@ -118,10 +123,25 @@ def classifyTarget(target):
     raise ValueError("Select a part, Body, part container, native assembly, or a link to one.")
 
 
+def assignmentKind(target):
+    """Distinguish ordinary parts, optional assembly assignments, and material lines."""
+    sourceObject = target.getLinkedObject(True) if target.isDerivedFrom("App::Link") else target
+    if classifyTarget(target) == "assembly":
+        return "assembly"
+    if not sourceObject.isDerivedFrom("App::Part"):
+        raise ValueError("Select a part container, not a Body or individual feature.")
+    if "MaterialLine" in sourceObject.PropertiesList:
+        if sourceObject.getTypeIdOfProperty("MaterialLine") == "App::PropertyBool" and sourceObject.MaterialLine:
+            return "material"
+    return "part"
+
+
 def validateProperties(target):
+    isMaterial = assignmentKind(target) == "material"
     for propertyName, allowedTypes in (
         ("PartNumber", ("App::PropertyString",)),
-        ("PartQuantity", ("App::PropertyInteger", "App::PropertyIntegerConstraint")),
+        ("PartQuantity", ("App::PropertyFloat", "App::PropertyInteger", "App::PropertyIntegerConstraint")),
+        ("Unit", ("App::PropertyString",)),
     ):
         if propertyName in target.PropertiesList:
             if target.getTypeIdOfProperty(propertyName) not in allowedTypes:
@@ -133,27 +153,111 @@ def validateProperties(target):
                 raise ValueError(f"{propertyName} is not editable on the selected object.")
 
 
-def assignPartNumber(target, partNumber, quantity):
-    """Add properties and write both values in one transaction, only on Apply."""
-    targetKind = classifyTarget(target)
+def validateMaterialQuantity(quantity, unit):
+    """Keep counts integral and consumable usage positive; units are catalog text."""
+    if not isinstance(unit, str) or not unit.strip():
+        raise ValueError("Material lines require a Unit in the catalog entry.")
+    if isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or not 0 < quantity <= MAX_QUANTITY:
+        raise ValueError("Material quantity must be a positive finite number.")
+    if unit.strip().casefold() in ("pcs", "pc", "piece", "pieces", "ea", "each") and quantity != int(quantity):
+        raise ValueError("Piece units require a positive whole-number quantity.")
+
+
+def validateAssignment(target, partNumber, quantity, unit=""):
+    """Validate the complete write before opening either a single or batch transaction."""
+    targetKind = assignmentKind(target)
     validateProperties(target)
     if not isinstance(partNumber, str) or not partNumber.strip():
         raise ValueError("Select a catalog entry with a nonempty PartNumber.")
-    if targetKind == "part":
-        quantity = 1
-    if isinstance(quantity, bool) or not isinstance(quantity, int) or not 1 <= quantity <= MAX_QUANTITY:
-        raise ValueError("Assembly quantity must be a positive whole number.")
+    if targetKind == "material":
+        validateMaterialQuantity(quantity, unit)
+    elif isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or not 0 < quantity <= MAX_QUANTITY:
+        raise ValueError("Part quantity must be a positive finite number.")
+    return targetKind
+
+
+def assignPartNumber(target, partNumber, quantity, unit="", manageTransaction=True):
+    """Write an assignment, optionally inside an already validated batch transaction."""
+    targetKind = validateAssignment(target, partNumber, quantity, unit)
     document = target.Document
-    document.openTransaction("Catalog BOM Add PartNumber")
+    if manageTransaction:
+        document.openTransaction("Catalog BOM Add PartNumber")
     try:
         if "PartNumber" not in target.PropertiesList:
             target.addProperty("App::PropertyString", "PartNumber", "Catalog BOM")
+        if "PartQuantity" in target.PropertiesList and target.getTypeIdOfProperty("PartQuantity") != "App::PropertyFloat":
+            if not target.removeProperty("PartQuantity"):
+                raise ValueError("PartQuantity could not be upgraded to a decimal property.")
         if "PartQuantity" not in target.PropertiesList:
-            target.addProperty("App::PropertyInteger", "PartQuantity", "Catalog BOM")
+            target.addProperty("App::PropertyFloat", "PartQuantity", "Catalog BOM")
+        if targetKind == "material":
+            if "Unit" not in target.PropertiesList:
+                target.addProperty("App::PropertyString", "Unit", "Catalog BOM")
+            target.Unit = unit.strip()
         target.PartNumber = partNumber
         target.PartQuantity = quantity
+        if manageTransaction:
+            document.recompute()
+            document.commitTransaction()
+    except Exception:
+        if manageTransaction:
+            document.abortTransaction()
+        raise
+
+
+def assignPartNumbers(targets, partNumber, quantity=None, unit=""):
+    """Apply one catalog key atomically; None preserves each object's usage quantity."""
+    if not targets:
+        raise ValueError("Select one or more part containers.")
+    document = targets[0].Document
+    prepared = []
+    seenNames = set()
+    for target in targets:
+        if target.Document is not document:
+            raise ValueError("Bulk assignments must belong to the same document.")
+        if target.Name in seenNames:
+            continue
+        seenNames.add(target.Name)
+        targetQuantity = getattr(target, "PartQuantity", 1) if quantity is None else quantity
+        validateAssignment(target, partNumber, targetQuantity, unit)
+        prepared.append((target, targetQuantity))
+    document.openTransaction("Catalog BOM Bulk PartNumber")
+    try:
+        for target, targetQuantity in prepared:
+            assignPartNumber(target, partNumber, targetQuantity, unit, manageTransaction=False)
         document.recompute()
         document.commitTransaction()
     except Exception:
         document.abortTransaction()
         raise
+
+
+def addMaterialLine(assembly, entry, quantity):
+    """Create one native BOM row for bulk usage, never one object per unit."""
+    if assembly.isDerivedFrom("App::Link") or classifyTarget(assembly) != "assembly":
+        raise ValueError("Select an assembly container, not a linked assembly instance.")
+    partNumber = entry.get("PartNumber", "")
+    unit = entry.get("Unit", "")
+    if not isinstance(partNumber, str) or not partNumber.strip():
+        raise ValueError("Select a catalog PartNumber.")
+    validateMaterialQuantity(quantity, unit)
+    document = assembly.Document
+    document.openTransaction("Catalog BOM Add Material Line")
+    try:
+        material = document.addObject("App::Part", "MaterialLine")
+        material.Label = f"{partNumber} - material"
+        material.addProperty("App::PropertyBool", "MaterialLine", "Catalog BOM")
+        material.MaterialLine = True
+        material.addProperty("App::PropertyString", "PartNumber", "Catalog BOM")
+        material.addProperty("App::PropertyFloat", "PartQuantity", "Catalog BOM")
+        material.addProperty("App::PropertyString", "Unit", "Catalog BOM")
+        material.PartNumber = partNumber
+        material.PartQuantity = quantity
+        material.Unit = unit.strip()
+        assembly.addObject(material)
+        document.recompute()
+        document.commitTransaction()
+    except Exception:
+        document.abortTransaction()
+        raise
+    return material

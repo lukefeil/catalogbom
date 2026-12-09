@@ -3,9 +3,11 @@
 ## Scope And Principles
 
 Catalog BOM is a directory-based Python workbench for FreeCAD. The current
-implementation provides Settings, Add PartNumber, Lookup PartNumber, and Load Dimensions commands,
-spreadsheet catalog reading/editing, and model property assignments. Catalog file
-creation and BOM generation are not implemented.
+implementation provides Settings, Add PartNumber, Lookup PartNumber, Place Stock,
+Add Material Line, and Generate BOM commands,
+plus a standalone Open Catalog manager,
+spreadsheet catalog reading/editing, model assignments, typed catalogs, and snapshot
+Parts List/Purchase List/Cut Plan reports, plus header-only catalog creation in Settings.
 
 Prefer FreeCAD's built-in document and GUI APIs and the Python standard library.
 There are no third-party Python dependencies, build steps, or package installation
@@ -24,10 +26,19 @@ The catalog is a selected Spreadsheet::Sheet object in the model document or an
 external FreeCAD document. The global selection stores its saved filename and
 internal Name in FreeCAD preferences; consuming models retain a native object
 reference separately. Both labels and sheet counts are unrestricted. Catalog row
-editing is provided in the browser; catalog file creation is not.
+editing is provided in the browser; Settings can create a new header-only file.
 
-Row 1 contains PartNumber, Type, Make, Model, Description, NominalDimensions, and
-Unit. All seven headers are required, matched ignoring case and punctuation.
+Row 1 retains the seven base headers and adds Category, stockLength, stockWidth,
+stockHeight, toolingTakeoff, stockRadius, packageSize, and Price. Base headers remain required for legacy reading;
+missing additional fields read as empty. Header matching ignores case and punctuation.
+packageSize defaults to one when missing/blank and applies only to Part/Standard.
+It is a positive finite numeric amount in catalog Unit; count-unit sizes must be
+integral. New catalogs/migration include its header; Stock ignores it.
+Price is optional nonnegative Decimal metadata: per package for Part/Standard,
+per purchase Unit for Stock. Missing prices remain unknown, distinct from zero.
+Purchase List pricing follows package rounding/stock allocation, rounds line totals
+to two decimal places, and reports a priced subtotal plus unpriced-row count.
+Currency, tax, shipping, and exchange rates are deliberately outside this schema.
 Column positions are resolved from headers; picker order follows this field list.
 The reader uses native Spreadsheet APIs to read populated cells and evaluated
 values directly. Lookup sheets and relational joins are no longer used.
@@ -37,6 +48,95 @@ calls reject empty catalogs; Settings, browser loading, and row edits use allowE
 so a header-only sheet can be populated or the final row deleted.
 No SQLite or external database dependency is used.
 
+createCatalog receives an application and a new .FCStd path. It rejects existing
+targets and missing directories, creates a separate document with one Spreadsheet::Sheet
+named Catalog and labeled catalog, writes COLUMNS into row 1, validates an empty
+table, and saves the document. No part rows or model dependency objects are created.
+The helper closes only its new document on failure and never overwrites a file.
+Settings selects the result, restores the model's active document if present, and
+leaves the created file open even if Settings is canceled. Preferences change only
+on Settings Save; created files are not treated as disposable browsed documents.
+
+Type is Part/Standard/Stock, while Category uses slash-separated hierarchy paths.
+Explicit migrateCatalog adds new headers, migrates old descriptive Type values to
+Category, and sets them to Part without guessing stock classifications. Legacy
+stockWith is accepted on read and renamed during migration. Stock-entry forms use
+FreeCAD.Units.Quantity to validate positive dimensions and nonnegative kerf, in mm;
+plain numbers are interpreted as mm. Catalog writes preserve unchanged formulas.
+Stock Unit accepts length units (in/ft/mm/m and other native length units) or legacy
+piece/count aliases. Bare stock dimensions and kerf use the length Unit as a default;
+explicit dimension units override it. Legacy count-unit stock interprets bare values
+as mm. Invalid mass/area units are rejected for Stock.
+
+The planner still allocates whole stock pieces. For a length-unit catalog, purchase
+quantity is allocated piece count times stockLength converted into that Unit;
+Purchase reports include a separate Stock Pieces column. For pcs/ea, purchase
+quantity remains the piece count. Two 8-ft blanks therefore report 16 ft and 2 pieces,
+not 2 ft. Stock metadata and part-to-allocation behavior remain unchanged.
+
+### Report Pipeline
+
+bom.py collects each assembly occurrence recursively through owned Group members
+and links. Ancestors detect cycles without globally deduplicating repeated instances.
+Assigned part containers are terminal demands; assemblies expand children and their
+own assignment is excluded unless enabled. Hidden dependency carriers and geometric
+features are not extra demand rows. Arrays and scaled links are unsupported.
+
+Catalog enrichment and aggregation use exact PartNumbers. Part and Standard demand
+becomes package purchasing quantity after aggregation; material lines retain direct
+unit-bearing usage before the same Part/Standard packaging conversion. Stock keeps
+its independent blank/length purchasing semantics.
+Stock cut demands measure the nested Body Tip at report time via dimensions.measureStock.
+Part properties are not created or required. Legacy dimensions are fallback data
+with a warning only when geometry is unavailable. Thickness must match the catalog;
+width may be reduced by the conservative strip planner.
+
+stock.py retains planCuts for compatibility and uses planPanels for current reports.
+Pieces are sorted by area, longest side, and stable input order. A full-width strip
+is allocated on the first fitting stock item's remaining length. Lateral waste is
+discarded; it is not placed into a second reuse pool. A 90-degree orientation is
+tried only if original width exceeds stock width. Cross-cut kerf reduces length;
+narrower finished strips also require rip kerf within stock width. Per-end trim
+reduces every blank's initial capacity. This is an approximation, not optimal
+nesting. Exact stock PartNumbers remain independent.
+
+crosscutKerf returns zero when required length matches the usable stock/offcut
+within 1e-7 mm, otherwise it reserves kerf only if the split fits. Both planCuts
+and planPanels use it in admission, first-fit selection, and allocation output.
+Width-reduction kerf and per-end trim are unaffected. SolverVersion is advanced
+so regenerated report metadata identifies the exact-fit behavior.
+
+generateReport writes a native Spreadsheet::Sheet containing Parts List, Purchase List,
+or Cut Plan rows plus explicit warnings. Numeric cells remain numeric; text is literal.
+No purchased-stock model objects, geometry changes, or allocation links are created.
+Demand records capture the container or occurrence Label independently of internal
+Name/path. Parts/Purchase aggregation keeps labels as distinct contributor sets,
+not grouping keys. Cut rows and warning rows retain their source labels.
+Output lengths are converted from internal mm into each item's native length Unit;
+non-length units fall back to an explicit Dimension Unit of mm. Purchase grouped
+cutoff strings use the same conversion. Parts List and Cut Plan headers no longer
+hardcode mm and include a Dimension Unit column.
+Report metadata stores scope Name, ReportType, JSON settings, catalog file/sheet,
+and solver version. Regeneration is explicit and transactional, using that snapshot.
+Global JSON named profiles in ParamGet store defaults independently of report objects.
+For Part/Standard, package counts are ceil(total required amount / packageSize),
+calculated once per catalog key, not rounded separately per occurrence. Decimal
+arithmetic aggregates packaging demand to avoid binary floating-point over-rounding.
+Purchase List uses Unit=packages and includes required amount/unit, package size,
+supplied amount, and surplus. Parts List quantities remain actual demand. Invalid
+package metadata is reported as an issue and omitted from purchasing rather than
+treated as a valid zero/default result. Catalog form/write validation rejects it.
+Legacy Manufacturing/Purchase profile values are mapped to the new names. Purchase
+List rows contain cutoff sizes grouped per stock number, and Cut Plan adds width,
+orientation, lateral discard, and rip kerf. Parent and part quantities multiply
+during traversal; fractional finished Stock cut counts remain unfulfilled.
+
+This release supports conservative 2D full-width strips, not general panel nesting.
+Resawing, grain rules, price selection, and offcut inventory remain future stages. Incomplete or
+unsupported demands are surfaced as issues, so purchasing counts may be partial.
+Tests cover first-fit order, kerf, trim, repeated subassemblies, unit parsing, typed
+tabs/categories, profile persistence, regeneration, and unchanged part properties.
+
 readCatalog receives the spreadsheet directly. loadCatalog resolves the global
 preference against open files or opens the configured file, parses the selected
 sheet, and binds the consuming model's native link. On failure it closes only new
@@ -44,6 +144,44 @@ documents without dependents, and always restores the active model. With no glob
 preference, an existing saved model link is supported for migration. Catalog cells
 are not modified by ordinary reading or assignment. GUI code captures the target
 and actual spreadsheet reference before opening the browser.
+
+### Embedded Local Catalog
+
+storeLocalCatalog collects unique PartNumbers from model objects and linked Group
+descendants without using shape measurements or quantities. It validates every
+required key before writing a managed Spreadsheet::Sheet named catalog, marked
+CatalogBOMLocal. Values are literal evaluated copies of used rows, not formulas
+or document links. Existing unrelated catalog objects are never overwritten.
+
+The copy and optional model-link replacement share one transaction via saveCatalogSpreadsheet
+with transaction management disabled. StoreLocalCatalogDialog exposes a redirect
+checkbox. True retargets the workbench link; False preserves the prior source and
+dependency. A UseLocalCatalog boolean on the managed sheet distinguishes its stored
+existence from activation; legacy snapshots without that flag retain local-first
+behavior. activeLocalCatalog applies the flag for loadCatalog/Open Catalog. A remaining
+full-catalog dependency aborts only a requested redirection. Global selection is
+not changed. The full catalog
+is not edited. External geometry dependencies are not removed.
+
+Refresh uses an available configured global source, otherwise the managed local
+copy or existing model link. A full source sheet already in the active model is
+rejected to avoid leaving an entire catalog behind in a supposedly reduced file.
+Native tests save/reopen the shared model after closing the source and verify no
+external catalog opening, unused-row leakage, or workbench catalog dependency remains.
+
+selectCatalogSource explicitly changes the link and flag atomically for Use Local/
+Use Global actions. Merely opening a browser view does not change them.
+CatalogDialog receives the model context separately from its viewed spreadsheet;
+LookupDialog's Manage Catalogs opens a catalog-only manager and refreshes lookup
+against the active source afterward.
+
+catalogChanges produces a row diff with source/destination snapshots, status, and
+changed fields. CatalogTransferDialog defaults New rows checked and conflicts
+unchecked; confirmation is required. Global imports are filtered to local/currently
+used keys. Exports retain unrelated global rows. applyCatalogChanges rechecks both
+snapshots, validates metadata/schema, and writes selected changes in one native
+transaction. It preserves untouched formulas, does not delete rows or save files,
+and rejects stale previews instead of guessing how to resolve concurrent edits.
 
 ### Global Preference And Native Dependencies
 
@@ -91,28 +229,31 @@ intended catalog target.
 
 The installed FreeCAD 1.1.4 creation code uses Assembly::AssemblyObject for its
 built-in assembly. That type and App::Part objects with Type equal to Assembly
-are recognized as assemblies. Plain App::Part containers and PartDesign::Body
-objects are parts. Part::Feature objects are accepted if they contain a solid,
-except individual PartDesign::Feature objects, which require selecting the Body.
+are recognized as assemblies. classifyTarget can classify geometry objects for
+selection validation, but assignmentKind restricts catalog writes to part containers,
+optional assemblies, and marked material containers. Direct Body/feature assignment
+is rejected rather than silently promoting to a parent. Existing properties are
+never removed from formerly supported targets.
 Other groups and assembly add-ons are not inferred from labels or child counts.
 
-GUI selection requires exactly one whole object in the active model document;
-subelement selections are rejected. An individual App::Link is classified by its
+GUI assignment selection accepts multiple whole objects in the active document;
+other selection commands remain single-target. Subelement selections are rejected.
+An individual App::Link is classified by its
 recursively linked source, but assignments remain on the selected instance.
 Link arrays and unresolved links are rejected. No child traversal or automatic
 parent promotion changes the property target.
 
 ### Shared Catalog Picker
 
-Settings, Add PartNumber, Lookup PartNumber, and Load Dimensions commands are registered lazily
+Settings, Add PartNumber, Lookup PartNumber, Place Stock, Add Material Line, and Generate BOM commands are registered lazily
 during workbench initialization. FreeCAD's bundled PySide Qt bindings provide
 the dialogs.
 The shared picker uses a read-only QStandardItemModel, QTableView, and a custom
 QSortFilterProxyModel with sorting, AND-combined per-column substring filters,
 and global substring search across any column. Matching is case-insensitive.
 Rows show directly evaluated catalog values, including Unit. No external UI
-dependency is used. Unit is display/filter/search data only; it does not add a
-model property or alter the integer quantity rules.
+dependency is used. Unit remains display data for ordinary parts/assemblies, but
+is copied onto material lines and governs whole-piece versus decimal usage.
 
 CatalogDialog retains its implementation class name but is titled
 Add/Change Part Number. It preselects the object's current PartNumber if found
@@ -121,15 +262,21 @@ unchanged so existing workbench registration stays compatible.
 
 Add PartNumber validates the selection and checks for `PartNumber` and
 `PartQuantity` custom properties. Apply writes the selected catalog key to
-`PartNumber`; for parts it writes quantity 1 and disables the quantity control,
-while for assemblies it enables the control and writes the entered quantity.
-Only these two target properties are requested, not copies of all catalog fields.
+`PartNumber` and an editable positive decimal PartQuantity for parts and assemblies.
+All use a double spin box. Material lines additionally write Unit and retain
+integrality validation for piece-unit usage.
+
+selectedAssignmentTargets validates every selected object before catalog loading,
+rejects cross-document/subelement targets, and deduplicates object names. A bulk
+CatalogDialog preserves each target's quantity unless Set quantity on all selected
+is enabled. assignPartNumbers prevalidates all complete assignments, then writes
+them inside one document transaction using assignPartNumber with transaction
+management disabled. Recompute/commit happens once; any failure aborts all writes.
 
 New PartNumber properties use App::PropertyString, and PartQuantity uses
-App::PropertyInteger. Existing App::PropertyIntegerConstraint quantities are also
-accepted. Quantity ranges from 1 to 2147483647; assemblies start with an existing
-valid quantity or 1. Part quantity is forced to 1 in the model layer, independently
-of the disabled dialog control. Existing incompatible, read-only, or
+App::PropertyFloat. Editable legacy integer/constraint quantities are migrated in
+the assignment transaction. Quantities must be positive and finite and start with
+the existing value or 1. Existing incompatible, read-only, or
 expression-driven properties are rejected, using FreeCAD's ExpressionEngine and
 getEditorMode flag list.
 
@@ -138,6 +285,42 @@ Both writes share one document transaction, which is aborted on failure. Apply
 requires a selected row, writes the target, and closes the picker. Changes become
 persistent when the user saves the model.
 
+### Assembly Material Lines
+
+AddMaterialLineCommand requires a source assembly (not an App::Link instance) and
+opens CatalogDialog in material-creation mode. Apply creates one App::Part child
+with a MaterialLine App::PropertyBool marker, PartNumber and Unit string properties,
+and PartQuantity App::PropertyFloat, all under Catalog BOM. No proxy or geometry
+is created. Existing line assignments use the same model validation and picker;
+parts and optional assemblies also allow positive decimal quantities.
+
+Material usage must be finite and positive with a nonempty Unit. Count aliases
+pcs/pc/piece/pieces/ea/each enforce integrality; other unit text allows decimals.
+The GUI uses six decimal places for non-count units. No mass/volume interpretation,
+conversion, automatic material-row deduplication, or total multiplication is added.
+Creation and edits are separate native document transactions, aborted on failure.
+
+Native tests verify two material rows for bulk bolts and glue, without one object
+per unit, and editable line quantities. Repeated-assembly occurrence multiplication
+was not established by the current probes and is explicitly unverified; consumers
+must check native BOM scope and detail options before computing material totals.
+
+### Standalone Catalog Management
+
+OpenCatalogCommand is always available and uses catalog.openCatalog to resolve
+the global file/sheet preference without calling model.saveCatalogSpreadsheet.
+It requires neither an active model nor a selection, reuses open source documents,
+and restores any previous active document after loading. Failed opens clean up
+only newly created documents with no existing dependents. Successfully opened
+catalogs remain available for editing.
+
+CatalogDialog's explicit catalogOnly mode accepts no model target, hides all
+assignment/quantity controls, disables Apply, and guards the apply method itself.
+Its CRUD controls, filters, and shared source spreadsheet remain unchanged.
+Save Catalog validates the current table and explicitly saves its document;
+Close does not roll back row transactions or save implicitly. The model-binding
+loader remains separate for assignment and BOM commands.
+
 ### Catalog Row Editing
 
 CatalogDialog receives the actual spreadsheet in addition to its entries and model
@@ -145,7 +328,7 @@ target. Add Part, Copy Part, Change Part Details, and confirmed Delete edit that
 sheet, not another file selected later in global preferences. Editing controls
 are disabled for browser instances without a spreadsheet reference.
 
-CatalogEntryDialog exposes all seven fields, with a multiline plain-text
+CatalogEntryDialog exposes all fifteen fields, with a controlled Type selector and multiline plain-text
 Description. PartNumber is mandatory and unique; other values may be blank.
 writeEntry validates the current live table, resolves columns from row-1 headers,
 and appends after populated rows or locates an existing row by its original key.
@@ -191,9 +374,32 @@ If the key was renamed/deleted, stale fields are cleared and an error is reporte
 Closing lookup does
 not modify either document. Lookup does not create properties or change quantity.
 
-### Live Part Dimensions
+### Stock Placement And Report Measurements
 
-dimensions.py owns GUI-independent dimension binding. LoadDimensionsCommand uses
+placement.py creates an App::Part, a PartDesign::Body, and PartDesign::AdditiveBox.
+Only PartNumber and floating PartQuantity are added to the container. Board mode
+uses catalog width; Panel mode accepts a finished width, while height/radius remain
+catalog metadata. Optional stockRadius defaults to zero and uses the catalog Unit
+for bare values. Positive radius creates PartDesign::Fillet on the four edges
+parallel to Length; edge selection is derived from box vertices, not hardcoded IDs.
+Radius must be below half the finished width/height. Geometry creation is transactional.
+
+Place Stock uses a Stock-only CatalogDialog and StockPlacementDialog. It can place
+at document root, ignoring current selection. No part or assembly must be selected.
+The lower-level placement helper still accepts an optional parent for internal use;
+the toolbar does not use it. New geometry has no dimension
+properties or allocation links. Toolbar semantics use preferences-general for
+Settings, Draft_Label (tag) for assignment, the project's document/magnifier lookup
+icon for inspection, list-add for material lines, PartDesign_AdditiveBox for stock,
+Assembly_BillOfMaterials for reports, and document-open for catalog management.
+Browser editing uses bundled list-add, edit-copy, edit-edit (pencil), and edit-delete
+(trash), with action-specific tooltips. These native resources are visually reviewed
+and checked for availability; project-file fallbacks avoid a new icon dependency.
+
+### Legacy Dimension Bindings
+
+dimensions.py owns report-time measurement and a legacy dimension-binding helper.
+Load Dimensions is no longer registered on the toolbar. The legacy helper uses
 the common whole-object selection validation, then requires an App::Part classified
 as a part. An individual App::Link is resolved to its source part container; unlike
 PartNumber assignment, dimensions are stored on that source, not on the instance.
@@ -258,6 +464,16 @@ source-document undo, failure rollback, and Lookup refresh after catalog edits.
 Full on-screen workbench startup
 and the user's actual catalog/model remain separate verification requirements.
 
+## Wiki Documentation
+
+The wiki folder contains User-Guide.md as the canonical user guide, plus Home.md,
+_Sidebar.md, and _Footer.md as native GitHub Wiki sources and a maintainer README.
+GitHub's Wiki is a
+separate catalogbom.wiki.git repository; these files are not published by a main
+repository push. The user guide is published as a full Wiki page; the architecture
+stays under docs and is linked from the Wiki. No duplicate docs guide is maintained. See
+[wiki publishing](../wiki/README.md) for initialization and update steps.
+
 ## Structure
 
 | Path | Responsibility |
@@ -269,19 +485,23 @@ and the user's actual catalog/model remain separate verification requirements.
 | `catalogbom/commands.py` | Toolbar handlers, Settings dialog, shared picker, lookup detail dialog. |
 | `catalogbom/model.py` | Internal native dependencies, dependency checks, target classification, transactional writes. |
 | `catalogbom/preferences.py` | Standard FreeCAD user-wide workbench catalog preference. |
-| `catalogbom/dimensions.py` | Source-container selection and live nested-Body dimension expressions. |
+| `catalogbom/dimensions.py` | Report-time final-feature measurements and legacy binding compatibility. |
+| `catalogbom/placement.py` | Native board/panel Additive Box and longitudinal-filleting placement. |
 | `catalogbom/catalog.py` | GUI-independent evaluated parsing of the directly linked spreadsheet. |
+| `catalogbom/stock.py` | Pure first-fit-decreasing cross-cut planner in millimeters. |
+| `catalogbom/bom.py` | Occurrence demand collection, purchasing calculations, snapshot reports. |
 | `Resources/icons/catalogbom.svg` | Workbench selector icon. |
 | `Resources/icons/settings.svg` | Settings toolbar icon. |
 | `Resources/icons/lookup.svg` | Lookup PartNumber toolbar icon. |
-| `Resources/icons/dimensions.svg` | Load Dimensions toolbar icon. |
+| `Resources/icons/dimensions.svg` | Project fallback for the native Place Stock icon. |
 | `tests/test_startup.py` | Standard-library startup regression tests. |
 | `tests/test_catalog.py` | Catalog and model regressions with simulated APIs. |
 | `tests/test_dimensions.py` | Dimension source, property, and transaction regressions. |
+| `tests/test_stock.py` | Planner and occurrence/aggregation contract tests. |
 | `tests/test_native.py` | Optional native FreeCAD and offscreen Qt integration smoke tests. |
 | `.github/workflows/tests.yml` | Runs scaffold checks on Python 3.11 and 3.14. |
 | `.github/copilot-instructions.md` | Shared Copilot role, coding, and documentation rules. |
-| `docs/userguide.md` | Installation, current user-facing behavior, and troubleshooting. |
+| `wiki/User-Guide.md` | Canonical installation, workflow, and troubleshooting Wiki page. |
 | `docs/architecture.md` | Implementation structure, constraints, and verification boundaries. |
 
 ## Startup And Activation
@@ -357,15 +577,23 @@ The local Snap binary supports `--write-log` (the user-directory default) and
 Snap revision directories. No pre-existing log was found in accessible locations;
 the configured path is not evidence of a captured GUI startup.
 
-See [the user guide](userguide.md#capturing-a-startup-log) for launch commands.
+See [the user guide](../wiki/User-Guide.md#capturing-a-startup-log) for launch commands.
 Copilot should check file existence and modification time before reading runtime
 diagnostics. The startup unit tests do not create a persistent log; their output
 remains in the invoking terminal or GitHub Actions job.
 
 ## Documentation Maintenance
 
-Update this architecture and [the user guide](userguide.md) alongside relevant
+Update this architecture and [the user guide](../wiki/User-Guide.md) alongside relevant
 user-requested implementation changes. Keep architectural decisions here and
 user-facing workflows in the guide. Update verification status only when evidence
-supports it. See [the README](../README.md) for Git and GitHub setup; no publication
-metadata or license has been chosen as part of this scaffold.
+supports it. See [the README](../README.md) for Git and GitHub setup; publication
+metadata has not been configured.
+
+## Licensing
+
+The original project code and documentation use the [MIT License](../LICENSE),
+copyright (c) 2026 Lukas Janssen. Copies or substantial incorporations must retain
+its copyright and permission notice. Commercial use is permitted without a separate
+license. Dependencies such as FreeCAD and bundled Qt remain under their own terms;
+the project license does not replace their licenses.

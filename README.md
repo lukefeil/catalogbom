@@ -7,24 +7,47 @@ Each consuming model retains a hidden native link and external dependency when
 applicable. Add PartNumber browses
 that catalog and assigns PartNumber and PartQuantity to a selected part or native
 assembly. The browser supports Add Part, Change Part Details, and confirmed Delete
-for catalog rows. Catalog file creation and bill-of-materials generation are not
-implemented. Catalog edits are undoable in their document; save that document
+for catalog rows. Settings can create a new, empty fifteen-column catalog file.
+Catalog edits are
+undoable in their document; save that document
 normally to persist them to disk.
 Lookup PartNumber shows the assigned catalog entry; Edit opens the shared
 Add/Change Part Number picker for changing the model's assignment.
-Load Dimensions adds live Length, Width, and Height on a source part container,
-referencing its nested Part Design Body's final feature without including Body or
-outer assembly rotation.
-Use .Length, .Width, and .Height property columns in the native Assembly BOM.
+Open Catalog manages the configured catalog directly without a selected part or
+active model, and provides an explicit Save Catalog action.
+Store Local Catalog embeds only used rows, with a checkbox to redirect the model
+or keep its prior source. The Catalogs menu previews confirmed local/global imports
+and exports without silently deleting unrelated rows. Purchase List supports
+optional Price metadata and line totals.
+Place Stock creates board/panel Part Design geometry, with optional four-edge
+lumber rounding from stockRadius. Our solver measures Stock geometry at report
+time; only PartNumber and editable PartQuantity are needed on the part container.
+Add Material Line creates one non-geometric assembly child for a catalog material,
+usage quantity, and Unit. Optional assembly PartNumber assignments remain supported.
+Use .PartQuantity and .Unit for usage; automatic repeated-assembly totals are not
+implemented by that native-BOM integration. Generate BOM provides our own occurrence
+collector and Parts List, Purchase List, and Cut Plan snapshots, including a
+conservative 2D full-width-strip allocator that discards lateral waste and reuses
+remaining length. Purchase List includes cutoffs grouped by stock item. Resawing
+and general nesting remain unsupported.
 See the user guide for the supported spreadsheet format and selection rules.
-The selected spreadsheet can have any name, with row-1 headers PartNumber, Type,
-Make, Model, Description, NominalDimensions, and Unit. No lookup sheets are required.
+The selected spreadsheet can have any name. It uses PartNumber, Type, Make, Model,
+Description, NominalDimensions, Unit, Category, stockLength, stockWidth, stockHeight,
+toolingTakeoff, optional stockRadius, packageSize, and Price. Part/Standard purchase totals
+round up to packages after aggregation; Stock purchasing is unchanged.
+Type is Part/Standard/Stock; Category supports nested paths.
+Use Upgrade Catalog Schema in Settings for existing sheets. No lookup sheets are required.
 
 ## Documentation
 
-- [User guide](docs/userguide.md)
+- [User guide](wiki/User-Guide.md)
+- [Published user guide](https://github.com/lukefeil/catalogbom/wiki/User-Guide)
 - [Architecture](docs/architecture.md)
 - [Copilot instructions](.github/copilot-instructions.md)
+- [Wiki sources and publishing](wiki/README.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Layout
 
@@ -43,6 +66,10 @@ catalogbom/                    # Installed directly under FreeCAD's Mod director
 |-- Resources/
 |   `-- icons/catalogbom.svg    # Workbench icon
 |-- tests/                     # Startup, catalog/model, and native smoke checks
+|-- package.xml                # FreeCAD Addon Manager metadata
+|-- CHANGELOG.md               # Release history
+|-- CONTRIBUTING.md            # Development and test guidance
+|-- SECURITY.md                # Vulnerability reporting
 `-- .github/workflows/tests.yml # GitHub Actions checks
 ```
 
@@ -54,6 +81,22 @@ FreeCAD directories. Add command modules under `catalogbom/` when needed and loa
 GUI commands inside `CatalogBOMWorkbench.Initialize()` to keep startup cheap.
 Keep headless logic independent of `FreeCADGui`; use FreeCAD's bundled Qt bindings
 if a custom interface becomes necessary rather than installing another Qt copy.
+
+## Install In FreeCAD
+
+Catalog BOM is intended to be installable from the official FreeCAD Addon Manager.
+Open **Tools > Addon Manager**, find **Catalog BOM**, and install or update it.
+Restart FreeCAD after installation, then select **Catalog BOM** in the workbench
+selector.
+
+For a manual or source checkout, place this entire repository in the FreeCAD user
+`Mod` directory:
+
+- Linux: `~/snap/freecad/common/Mod/catalogbom` for this Snap checkout
+- or find another installation's user directory with `FreeCAD.getUserAppDataDir()`
+
+Do not install only the inner `catalogbom` Python package. Restart FreeCAD after
+changing startup hooks.
 
 ## Run In FreeCAD
 
@@ -96,13 +139,22 @@ of FreeCAD's embedded Python. Real FreeCAD startup and activation require a
 separate smoke test in the installed application. Isolated native FreeCAD 1.1.4
 and offscreen Qt checks passed; see the architecture for the native test command.
 
+## License
+
+Catalog BOM's original code and documentation are licensed under the
+[MIT License](LICENSE), copyright (c) 2026 Lukas Janssen.
+Use, modification, incorporation, redistribution, and commercial use are permitted
+provided the copyright and license notices are preserved in copies or substantial
+portions. A separate paid commercial license is not required. MIT requires notice
+preservation, not a visible in-app credit or attribution in generated BOMs.
+FreeCAD and third-party components retain their own licenses.
+
 ## Git And GitHub
 
-The local Git repository uses the `main` branch. No remote, commit, license,
-or GitHub repository is created automatically. Choose a license before public
-distribution. FreeCAD Addon Manager publication metadata (`package.xml`) can be
-added when the maintainer, repository URL, and license are decided; it is not
-required for this local directory-based workbench.
+The local Git repository uses the `main` branch. The project license is MIT.
+The repository includes `package.xml` metadata for official Addon Manager listing.
+Before listing, publish a tagged release and verify that `main` contains the
+matching package version and `LICENSE` file.
 
 After reviewing the scaffold, create the first commit:
 

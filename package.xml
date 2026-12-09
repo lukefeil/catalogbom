@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>Catalog BOM</name>
+  <description>Manage catalog assignments and generate parts, purchase, and cut lists from FreeCAD assemblies.</description>
+  <version>0.1.0</version>
+  <date>2026-12-08</date>
+  <freecadmin>1.0.0</freecadmin>
+  <pythonmin>3.11</pythonmin>
+
+  <tag>Bill of Materials</tag>
+  <tag>BOM</tag>
+  <tag>Catalog</tag>
+  <tag>Parts</tag>
+  <tag>Workbench</tag>
+
+  <maintainer>Lukas Janssen</maintainer>
+  <author>Lukas Janssen</author>
+
+  <license file="LICENSE">MIT</license>
+
+  <icon>Resources/icons/catalogbom.svg</icon>
+
+  <url type="website">https://github.com/lukefeil/catalogbom</url>
+  <url type="repository" branch="main">https://github.com/lukefeil/catalogbom</url>
+  <url type="bugtracker">https://github.com/lukefeil/catalogbom/issues</url>
+  <url type="documentation">https://github.com/lukefeil/catalogbom/wiki/User-Guide</url>
+  <url type="readme">https://raw.githubusercontent.com/lukefeil/catalogbom/main/README.md</url>
+
+  <content>
+    <workbench>
+      <classname>CatalogBOMWorkbench</classname>
+      <subdirectory>.</subdirectory>
+      <icon>Resources/icons/catalogbom.svg</icon>
+      <tag>BOM</tag>
+      <tag>Catalog</tag>
+    </workbench>
+  </content>
+</package>

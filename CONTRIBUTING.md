@@ -1,0 +1,29 @@
+# Contributing
+
+Catalog BOM is a small, dependency-light FreeCAD Python workbench. Keep changes focused and preserve FreeCAD startup behavior.
+
+## Development
+
+Place a checkout in the FreeCAD user `Mod` directory, restart FreeCAD, and run tests from the repository root:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Native FreeCAD tests run with offscreen Qt:
+
+```sh
+env QT_QPA_PLATFORM=offscreen snap run --shell freecad -c 'PYTHONPATH="$PWD:$SNAP/usr/lib:$SNAP/usr/Ext:$PYTHONPATH" exec "$SNAP/bin/python3" -m unittest discover -s tests -p test_native.py -v'
+```
+
+The native command above is specific to the supported Snap layout; use the bundled FreeCAD Python for equivalent checks on another installation.
+
+## Guidelines
+
+- Prefer FreeCAD APIs and the Python standard library.
+- Keep headless logic independent of `FreeCADGui`.
+- Keep `Init.py` and `InitGui.py` lightweight.
+- Preserve startup behavior in both shared and separate execution namespaces.
+- Add focused tests for implementation and user-visible behavior changes.
+- Update `docs/architecture.md` and `wiki/User-Guide.md` when behavior or module responsibilities change.
+- Check package metadata and documentation links before a release.

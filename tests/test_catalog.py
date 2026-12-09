@@ -66,18 +66,20 @@ class ModelTests(unittest.TestCase):
         self.assertIs(settingsObject.CatalogSpreadsheet, spreadsheet)
         settingsObject.removeProperty.assert_called_once_with("CatalogPath")
 
-    def test_part_quantity_is_always_one(self):
-        target = makeTarget("PartDesign::Body")
+    def test_part_quantity_is_editable(self):
+        target = makeTarget("App::Part")
         model.assignPartNumber(target, "PN-001", 20)
         self.assertEqual(target.PartNumber, "PN-001")
-        self.assertEqual(target.PartQuantity, 1)
+        self.assertEqual(target.PartQuantity, 20)
         target.Document.commitTransaction.assert_called_once()
 
     def test_native_assembly_quantity(self):
         target = makeTarget("Assembly::AssemblyObject")
         model.assignPartNumber(target, "ASSEMBLY-01", 12)
         self.assertEqual(target.PartQuantity, 12)
-        for quantity in (0, -1, 1.5, True):
+        model.assignPartNumber(target, "ASSEMBLY-01", 1.5)
+        self.assertEqual(target.PartQuantity, 1.5)
+        for quantity in (0, -1, True):
             with self.subTest(quantity=quantity), self.assertRaises(ValueError):
                 model.assignPartNumber(target, "ASSEMBLY-01", quantity)
 
@@ -87,7 +89,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(model.classifyTarget(target), "part")
 
     def test_link_assignment_does_not_write_source(self):
-        sourceObject = makeTarget("Assembly::AssemblyObject")
+        sourceObject = makeTarget("App::Part")
         target = makeTarget("App::Link")
         target.ElementCount = 0
         target.getLinkedObject.return_value = sourceObject
@@ -96,7 +98,7 @@ class ModelTests(unittest.TestCase):
         sourceObject.addProperty.assert_not_called()
 
     def test_incompatible_property_is_not_overwritten(self):
-        target = makeTarget("PartDesign::Body")
+        target = makeTarget("App::Part")
         target.PropertiesList = ["PartNumber"]
         target.getTypeIdOfProperty.return_value = "App::PropertyInteger"
         with self.assertRaisesRegex(ValueError, "incompatible"):
@@ -104,7 +106,7 @@ class ModelTests(unittest.TestCase):
         target.Document.openTransaction.assert_not_called()
 
     def test_assignment_failure_aborts_transaction(self):
-        target = makeTarget("PartDesign::Body")
+        target = makeTarget("App::Part")
         target.Document.recompute.side_effect = RuntimeError("Recompute failed")
         with self.assertRaises(RuntimeError):
             model.assignPartNumber(target, "PN-001", 1)
@@ -112,7 +114,7 @@ class ModelTests(unittest.TestCase):
         target.Document.commitTransaction.assert_not_called()
 
     def test_existing_editable_properties_can_be_updated(self):
-        target = makeTarget("PartDesign::Body")
+        target = makeTarget("App::Part")
         target.PropertiesList = ["PartNumber", "PartQuantity"]
         target.getTypeIdOfProperty.side_effect = {"PartNumber": "App::PropertyString", "PartQuantity": "App::PropertyInteger"}.__getitem__
         model.assignPartNumber(target, "UPDATED", 1)
@@ -120,7 +122,7 @@ class ModelTests(unittest.TestCase):
         target.addProperty.assert_not_called()
 
     def test_readonly_and_expression_properties_are_rejected(self):
-        target = makeTarget("PartDesign::Body")
+        target = makeTarget("App::Part")
         target.PropertiesList = ["PartNumber"]
         target.getTypeIdOfProperty.return_value = "App::PropertyString"
         target.getEditorMode.return_value = ["ReadOnly"]
@@ -145,14 +147,14 @@ def makeSheet(label, rows):
 
 
 def makeCatalog():
-    return makeSheet("Any catalog label", [catalog.COLUMNS, ["PN-001", "Bolt", "Acme", "Model X", "A part", "M6", "ea"]])
+    return makeSheet("Any catalog label", [catalog.COLUMNS, ["PN-001", "Part", "Acme", "Model X", "A part", "M6", "ea"]])
 
 
 class CatalogTests(unittest.TestCase):
     def test_single_catalog_sheet_reads_direct_values(self):
         entries = catalog.readCatalog(makeCatalog())
         self.assertEqual(entries[0]["Make"], "Acme")
-        self.assertEqual(entries[0]["Type"], "Bolt")
+        self.assertEqual(entries[0]["Type"], "Part")
         self.assertEqual(entries[0]["NominalDimensions"], "M6")
         self.assertEqual(entries[0]["Unit"], "ea")
         self.assertEqual(tuple(entries[0]), catalog.COLUMNS)
@@ -195,7 +197,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(entry["Unit"], "")
 
     def test_unit_header_is_required(self):
-        spreadsheet = makeSheet("catalog", [catalog.COLUMNS[:-1], ["PN-001", "Bolt", "Acme", "", "", "M6"]])
+        spreadsheet = makeSheet("catalog", [catalog.BASE_COLUMNS[:-1], ["PN-001", "Part", "Acme", "", "", "M6"]])
         with self.assertRaisesRegex(ValueError, "Unit"):
             catalog.readCatalog(spreadsheet)
 
@@ -290,6 +292,33 @@ class CatalogWriteTests(unittest.TestCase):
     def test_header_only_catalog_can_be_opened_for_editing(self):
         spreadsheet = makeSheet("Any sheet", [catalog.COLUMNS])
         self.assertEqual(catalog.readCatalog(spreadsheet, allowEmpty=True), [])
+
+
+class MaterialModelTests(unittest.TestCase):
+    def test_body_and_feature_assignments_are_rejected(self):
+        for typeId in ("Part::Feature", "PartDesign::Body"):
+            with self.subTest(typeId=typeId):
+                target = makeTarget(typeId)
+                with self.assertRaises(ValueError):
+                    model.assignPartNumber(target, "PN-001", 1)
+                target.Document.openTransaction.assert_not_called()
+
+    def test_material_count_and_consumable_validation(self):
+        model.validateMaterialQuantity(10, "pcs")
+        model.validateMaterialQuantity(5.25, "oz")
+        for quantity, unit in ((1.5, "pcs"), (0, "oz"), (-1, "oz"), (float("nan"), "oz"), (2, "")):
+            with self.subTest(quantity=quantity, unit=unit), self.assertRaises(ValueError):
+                model.validateMaterialQuantity(quantity, unit)
+
+    def test_one_material_container_represents_bulk_quantity(self):
+        assembly = makeTarget("Assembly::AssemblyObject")
+        material = assembly.Document.addObject.return_value
+        result = model.addMaterialLine(assembly, {"PartNumber": "BOLT-01", "Unit": "pcs"}, 10)
+        self.assertIs(result, material)
+        self.assertEqual(material.PartQuantity, 10)
+        self.assertEqual(material.Unit, "pcs")
+        assembly.Document.addObject.assert_called_once_with("App::Part", "MaterialLine")
+        assembly.addObject.assert_called_once_with(material)
 
 
 if __name__ == "__main__":

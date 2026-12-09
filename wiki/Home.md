@@ -6,10 +6,10 @@ built-in APIs and Python's standard library.
 
 ## Documentation
 
-The project maintains its detailed documentation in the main repository so it can
-be updated and reviewed alongside implementation changes:
+The user guide is published directly in this Wiki. Its source and the architecture
+are version-controlled in the main repository alongside implementation changes:
 
-- [User Guide](https://github.com/lukefeil/catalogbom/blob/main/docs/userguide.md): installation, catalog format, commands, and troubleshooting.
+- [User Guide](https://github.com/lukefeil/catalogbom/wiki/User-Guide): installation, catalog format, commands, and troubleshooting.
 - [Architecture](https://github.com/lukefeil/catalogbom/blob/main/docs/architecture.md): implementation, dependencies, and validation boundaries.
 - [Project README](https://github.com/lukefeil/catalogbom/blob/main/README.md): development checks and repository setup.
 

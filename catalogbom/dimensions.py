@@ -44,6 +44,16 @@ def nestedBody(container):
     return bodies[0]
 
 
+def measureStock(target):
+    """Read final-feature bounds at report time without adding model properties."""
+    container = partContainer(target)
+    body = nestedBody(container)
+    if body.Tip is None or body.Tip.Shape.isNull() or not body.Tip.Shape.Solids:
+        raise ValueError("Stock requires one Body with a valid final solid feature.")
+    bounds = body.Tip.Shape.BoundBox
+    return {name: float(getattr(bounds, axis)) for name, axis in DIMENSION_AXES}
+
+
 def loadDimensions(target):
     """Create native unit-aware properties and live expressions in one transaction."""
     container = partContainer(target)

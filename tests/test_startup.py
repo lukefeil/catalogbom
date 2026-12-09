@@ -30,7 +30,7 @@ class StartupTests(unittest.TestCase):
         gui.Workbench = type("Workbench", (), {"appendToolbar": Mock(), "appendMenu": Mock()})
         gui.addWorkbench = registered.append
         commands = ModuleType("catalogbom.commands")
-        commandNames = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_LoadDimensions"]
+        commandNames = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
         commands.registerCommands = Mock(return_value=commandNames)
 
         with patch.dict(sys.modules, {"FreeCADGui": gui, "catalogbom.commands": commands}):

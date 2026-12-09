@@ -7,11 +7,17 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui, QtWidgets
 
-from catalogbom import catalog, model, preferences, dimensions
+from catalogbom import catalog, model, preferences, dimensions, bom, placement
 
 
 ICON_FOLDER = Path(__file__).resolve().parent.parent / "Resources" / "icons"
-COMMAND_NAMES = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_LoadDimensions"]
+COMMAND_NAMES = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
+
+
+def commandIcon(name, fallback):
+    """Prefer FreeCAD's bundled icon resources without installing an icon package."""
+    resource = f":/icons/{name}.svg"
+    return resource if not QtGui.QIcon(resource).isNull() else str(ICON_FOLDER / fallback)
 
 
 def showError(error):
@@ -20,6 +26,27 @@ def showError(error):
     if not isinstance(error, ValueError):
         FreeCAD.Console.PrintError(traceback.format_exc())
     QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), "Catalog BOM", message)
+
+
+def selectedAssignmentTargets():
+    """Validate the entire bulk selection without silently skipping invalid items."""
+    document = FreeCAD.ActiveDocument
+    if document is None:
+        raise ValueError("Open a model document first.")
+    selection = FreeCADGui.Selection.getSelectionEx()
+    if not selection or any(item.SubElementNames for item in selection):
+        raise ValueError("Select one or more whole part/assembly objects in the tree.")
+    targets = []
+    seenNames = set()
+    for item in selection:
+        target = item.Object
+        if target.Document is not document:
+            raise ValueError("Select objects from the active model document only.")
+        model.validateProperties(target)
+        if target.Name not in seenNames:
+            targets.append(target)
+            seenNames.add(target.Name)
+    return targets
 
 
 def selectedTarget():
@@ -44,6 +71,8 @@ class CatalogFilter(QtCore.QSortFilterProxyModel):
         super().__init__(parent)
         self.searchText = ""
         self.columnFilters = [""] * len(catalog.COLUMNS)
+        self.typeFilter = "Part"
+        self.categoryFilter = ""
 
     def setSearch(self, searchText):
         self.searchText = searchText.casefold().strip()
@@ -57,7 +86,10 @@ class CatalogFilter(QtCore.QSortFilterProxyModel):
         sourceModel = self.sourceModel()
         values = [str(sourceModel.data(sourceModel.index(sourceRow, columnIndex, sourceParent)) or "").casefold()
                   for columnIndex in range(len(catalog.COLUMNS))]
-        return (not self.searchText or any(self.searchText in value for value in values)) and all(
+        kind = catalog.entryType({"Type": values[1]})
+        categoryPath = values[7]
+        category = self.categoryFilter.casefold()
+        return kind == self.typeFilter and (not category or categoryPath == category or categoryPath.startswith(category + "/")) and (not self.searchText or any(self.searchText in value for value in values)) and all(
             not filterText or filterText in values[columnIndex]
             for columnIndex, filterText in enumerate(self.columnFilters)
         )
@@ -87,6 +119,14 @@ class SettingsDialog(QtWidgets.QDialog):
         self.sheetCombo = QtWidgets.QComboBox()
         formLayout.addRow("Spreadsheet", self.sheetCombo)
         layout.addLayout(formLayout)
+        self.createButton = QtWidgets.QPushButton("Create Catalog")
+        self.createButton.setIcon(QtGui.QIcon(commandIcon("document-new", "catalogbom.svg")))
+        self.createButton.setToolTip("Create a new catalog spreadsheet file")
+        self.createButton.clicked.connect(self.createCatalog)
+        layout.addWidget(self.createButton)
+        upgradeButton = QtWidgets.QPushButton("Upgrade Catalog Schema")
+        upgradeButton.clicked.connect(self.upgradeSchema)
+        layout.addWidget(upgradeButton)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Save | QtWidgets.QDialogButtonBox.Cancel)
         self.saveButton = buttons.button(QtWidgets.QDialogButtonBox.Save)
         buttons.accepted.connect(self.save)
@@ -182,6 +222,37 @@ class SettingsDialog(QtWidgets.QDialog):
                 FreeCAD.closeDocument(documentName)
         self.openedDocumentNames.clear()
 
+    def createCatalog(self):
+        """Create a user-owned file; canceling Settings does not discard that file."""
+        folderPath = Path(self.document.FileName).parent if self.document is not None and self.document.FileName else Path.home()
+        selectedPath, selectedFilter = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Create Catalog", str(folderPath / "Catalog.FCStd"), "FreeCAD documents (*.FCStd *.fcstd)"
+        )
+        if not selectedPath:
+            return
+        if not Path(selectedPath).suffix:
+            selectedPath += ".FCStd"
+        try:
+            spreadsheet = catalog.createCatalog(FreeCAD, selectedPath)
+            self.refreshDocuments(spreadsheet.Document.Name, spreadsheet.Name)
+        except Exception as error:
+            showError(error)
+        finally:
+            if self.document is not None:
+                FreeCAD.setActiveDocument(self.document.Name)
+
+    def upgradeSchema(self):
+        try:
+            sourceDocument = FreeCAD.listDocuments().get(self.documentCombo.currentData())
+            spreadsheet = sourceDocument.getObject(self.sheetCombo.currentData()) if sourceDocument is not None else None
+            if spreadsheet is None:
+                raise ValueError("Select a spreadsheet first.")
+            answer = QtWidgets.QMessageBox.question(self, "Upgrade Catalog", "Add Category/stock columns and move legacy Type classifications into Category? Save the catalog normally afterward.", QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
+            if answer == QtWidgets.QMessageBox.Yes:
+                catalog.migrateCatalog(spreadsheet)
+        except Exception as error:
+            showError(error)
+
     def save(self):
         try:
             sourceDocument = FreeCAD.listDocuments().get(self.documentCombo.currentData())
@@ -201,7 +272,7 @@ class SettingsDialog(QtWidgets.QDialog):
 class CatalogEntryDialog(QtWidgets.QDialog):
     """Edit one catalog row; Save modifies the spreadsheet, not the model assignment."""
 
-    def __init__(self, spreadsheet, entry=None, parent=None):
+    def __init__(self, spreadsheet, entry=None, parent=None, defaultType="Part"):
         super().__init__(parent or FreeCADGui.getMainWindow())
         self.spreadsheet = spreadsheet
         self.previousPartNumber = entry["PartNumber"] if entry is not None else None
@@ -212,15 +283,28 @@ class CatalogEntryDialog(QtWidgets.QDialog):
         formLayout = QtWidgets.QFormLayout()
         self.fieldEditors = {}
         for columnName in catalog.COLUMNS:
-            value = entry[columnName] if entry is not None else ""
-            if columnName == "Description":
+            value = entry.get(columnName, "") if entry is not None else ""
+            if columnName == "Type":
+                fieldEditor = QtWidgets.QComboBox()
+                fieldEditor.addItems(catalog.CATALOG_TYPES)
+                if value and value not in catalog.CATALOG_TYPES:
+                    fieldEditor.addItem(value)
+                fieldEditor.setCurrentText(value or defaultType)
+            elif columnName == "Description":
                 fieldEditor = QtWidgets.QPlainTextEdit(value)
                 fieldEditor.setMaximumHeight(100)
             else:
                 fieldEditor = QtWidgets.QLineEdit(value)
+                if columnName == "packageSize":
+                    fieldEditor.setPlaceholderText("1")
+                    fieldEditor.setToolTip("Quantity in one purchased package, expressed in the catalog Unit; blank means 1")
+                elif columnName == "Price":
+                    fieldEditor.setToolTip("Part/Standard: price per package. Stock: price per catalog purchase Unit. Blank means unknown.")
             self.fieldEditors[columnName] = fieldEditor
             formLayout.addRow(columnName, fieldEditor)
         layout.addLayout(formLayout)
+        self.fieldEditors["Type"].currentTextChanged.connect(self.updateType)
+        self.updateType()
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Save | QtWidgets.QDialogButtonBox.Cancel)
         self.saveButton = buttons.button(QtWidgets.QDialogButtonBox.Save)
         self.saveButton.setEnabled(bool(self.fieldEditors["PartNumber"].text().strip()))
@@ -229,9 +313,25 @@ class CatalogEntryDialog(QtWidgets.QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def updateType(self, value=""):
+        isStock = self.fieldEditors["Type"].currentText() == "Stock"
+        for name in catalog.LENGTH_COLUMNS:
+            self.fieldEditors[name].setEnabled(isStock)
+        self.fieldEditors["packageSize"].setEnabled(not isStock)
+
     def save(self):
-        values = {columnName: (editor.toPlainText() if isinstance(editor, QtWidgets.QPlainTextEdit) else editor.text())
+        values = {columnName: (editor.currentText() if isinstance(editor, QtWidgets.QComboBox) else editor.toPlainText() if isinstance(editor, QtWidgets.QPlainTextEdit) else editor.text())
                   for columnName, editor in self.fieldEditors.items()}
+        if values["Type"] == "Stock":
+            try:
+                lengths = catalog.stockDimensions(FreeCAD, values)
+                if any(lengths[name] <= 0 for name in ("stockLength", "stockWidth", "stockHeight")):
+                    raise ValueError("Stock length, width, and height must be positive.")
+                if not values["Unit"].strip():
+                    raise ValueError("Enter the Stock Unit, such as in, ft, mm, or m.")
+            except Exception as error:
+                showError(error)
+                return
         if self.previousPartNumber is not None and values["PartNumber"].strip() != self.previousPartNumber:
             answer = QtWidgets.QMessageBox.question(
                 self, "Change PartNumber",
@@ -265,6 +365,7 @@ class CopyPartDialog(QtWidgets.QDialog):
         layout.addLayout(formLayout)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
         self.addButton = buttons.addButton("Add", QtWidgets.QDialogButtonBox.AcceptRole)
+        self.addButton.setIcon(QtGui.QIcon(commandIcon("list-add", "catalogbom.svg")))
         self.addButton.setEnabled(False)
         self.partNumberEdit.textChanged.connect(lambda value: self.addButton.setEnabled(bool(value.strip())))
         buttons.accepted.connect(self.add)
@@ -282,52 +383,187 @@ class CopyPartDialog(QtWidgets.QDialog):
         self.accept()
 
 
+class CatalogTransferDialog(QtWidgets.QDialog):
+    """Preview and explicitly select row changes before import/export."""
+
+    def __init__(self, source, destination, changes, title, parent=None):
+        super().__init__(parent or FreeCADGui.getMainWindow())
+        self.source, self.destination, self.changes = source, destination, changes
+        self.setWindowTitle(title)
+        self.resize(850, 460)
+        layout = QtWidgets.QVBoxLayout(self)
+        self.table = QtWidgets.QTableWidget(len(changes), 4)
+        self.table.setHorizontalHeaderLabels(("Transfer", "PartNumber", "Action", "Destination -> Source"))
+        self.table.horizontalHeader().setStretchLastSection(True)
+        for row, change in enumerate(changes):
+            check = QtWidgets.QTableWidgetItem()
+            check.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable if change["status"] != "Unchanged" else QtCore.Qt.NoItemFlags)
+            check.setCheckState(QtCore.Qt.Checked if change["status"] == "New" else QtCore.Qt.Unchecked)
+            self.table.setItem(row, 0, check)
+            details = "\n".join(f"{name}: {change['destination'][name] if change['destination'] else '(new)'} -> {change['source'][name]}" for name in change["fields"])
+            for column, value in enumerate((change["PartNumber"], change["status"], details), 1):
+                item = QtWidgets.QTableWidgetItem(value)
+                item.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
+                self.table.setItem(row, column, item)
+        layout.addWidget(self.table)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
+        buttons.addButton("Transfer Selected", QtWidgets.QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(self.transfer)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def transfer(self):
+        selected = [change for row, change in enumerate(self.changes) if self.table.item(row, 0).checkState() == QtCore.Qt.Checked]
+        if not selected:
+            return
+        answer = QtWidgets.QMessageBox.question(self, "Confirm Catalog Transfer", f"Write {len(selected)} selected rows into {self.destination.Document.Label}/{self.destination.Label}? Existing selected rows will be updated. Save the destination document normally afterward.", QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return
+        try:
+            catalog.applyCatalogChanges(self.source, self.destination, selected)
+        except Exception as error:
+            showError(error)
+            return
+        self.accept()
+
+
+class StoreLocalCatalogDialog(QtWidgets.QDialog):
+    """Snapshot choices are separate from the document's current catalog source."""
+
+    def __init__(self, document, parent=None):
+        super().__init__(parent or FreeCADGui.getMainWindow())
+        self.document = document
+        self.setWindowTitle("Store Local Catalog")
+        layout = QtWidgets.QVBoxLayout(self)
+        self.redirectCheck = QtWidgets.QCheckBox("Redirect this document to the local catalog")
+        self.redirectCheck.setChecked(True)
+        self.redirectCheck.setToolTip("Unchecked preserves the previously configured source and dependency; the file may still require the global catalog")
+        layout.addWidget(self.redirectCheck)
+        try:
+            usedNumbers = catalog.usedPartNumbers(self.document)
+            local = catalog.localCatalog(self.document)
+            localCount = len(catalog.readCatalog(local, allowEmpty=True)) if local is not None else 0
+            layout.addWidget(QtWidgets.QLabel(f"Used unique PartNumbers: {len(usedNumbers)}"))
+            layout.addWidget(QtWidgets.QLabel(f"Current local catalog rows: {localCount}"))
+        except Exception:
+            layout.addWidget(QtWidgets.QLabel("Used unique PartNumbers: unavailable"))
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
+        buttons.addButton("Store", QtWidgets.QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(self.store)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def store(self):
+        if catalog.localCatalog(self.document) is not None:
+            answer = QtWidgets.QMessageBox.question(self, "Refresh Local Catalog", "Replace the managed local snapshot? Existing local edits may be replaced.", QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
+            if answer != QtWidgets.QMessageBox.Yes:
+                return
+        try:
+            catalog.storeLocalCatalog(FreeCAD, self.document, redirect=self.redirectCheck.isChecked())
+        except Exception as error:
+            showError(error)
+            return
+        self.accept()
+
+
 class CatalogDialog(QtWidgets.QDialog):
     """Shared assignment picker; only Apply writes PartNumber and PartQuantity."""
 
-    def __init__(self, target, entries, spreadsheet=None):
+    def __init__(self, target, entries, spreadsheet=None, materialAssembly=None, placementDocument=None, placementParent=None, targets=None, catalogOnly=False, catalogDocument=None):
         super().__init__(FreeCADGui.getMainWindow())
         self.target = target
+        self.assignmentTargets = list(targets) if targets is not None else [target]
+        self.isBulk = len(self.assignmentTargets) > 1
         self.entries = entries
         self.spreadsheet = spreadsheet
         self.catalogChanged = False
-        self.setWindowTitle(f"Add/Change Part Number: {target.Label}")
+        self.catalogOnly = catalogOnly
+        self.catalogDocument = catalogDocument if catalogDocument is not None else placementDocument if placementDocument is not None else getattr(target, "Document", None)
+        self.materialAssembly = materialAssembly
+        self.placementDocument = placementDocument
+        self.placementParent = placementParent
+        self.isPlacement = placementDocument is not None
+        self.isMaterial = not self.catalogOnly and not self.isPlacement and (materialAssembly is not None or model.assignmentKind(target) == "material")
+        self.isAssembly = not self.catalogOnly and not self.isPlacement and materialAssembly is None and model.assignmentKind(target) == "assembly"
+        self.setWindowTitle("Catalog Browser" if self.catalogOnly else "Place Stock" if self.isPlacement else f"Add Material Line: {target.Label}" if materialAssembly is not None else f"Add/Change Part Number: {target.Label}")
+        if self.isBulk:
+            self.setWindowTitle(f"Add/Change Part Number: {len(self.assignmentTargets)} selected objects")
         self.resize(1000, 600)
         layout = QtWidgets.QVBoxLayout(self)
+        self.typeTabs = QtWidgets.QTabBar()
+        for kind in catalog.CATALOG_TYPES:
+            self.typeTabs.addTab(kind)
+        layout.addWidget(self.typeTabs)
+        self.categoryCombo = QtWidgets.QComboBox()
+        self.categoryCombo.addItem("All categories", "")
+        categories = set()
+        for entry in entries:
+            components = entry.get("Category", "").split("/")
+            categories.update("/".join(components[:index]) for index in range(1, len(components) + 1) if components[0])
+        for categoryPath in sorted(categories):
+            self.categoryCombo.addItem(categoryPath, categoryPath)
+        layout.addWidget(self.categoryCombo)
         self.searchEdit = QtWidgets.QLineEdit()
         self.searchEdit.setPlaceholderText("Search catalog")
         self.searchEdit.setClearButtonEnabled(True)
         layout.addWidget(self.searchEdit)
         actionsLayout = QtWidgets.QHBoxLayout()
         self.addButton = QtWidgets.QPushButton("Add Part")
-        self.addButton.setIcon(QtGui.QIcon.fromTheme("list-add", self.style().standardIcon(QtWidgets.QStyle.SP_FileIcon)))
+        self.addButton.setIcon(QtGui.QIcon(commandIcon("list-add", "catalogbom.svg")))
+        self.addButton.setToolTip("Add a new catalog entry")
         self.addButton.setEnabled(spreadsheet is not None)
         self.addButton.clicked.connect(self.addPart)
         self.copyButton = QtWidgets.QPushButton("Copy Part")
-        self.copyButton.setIcon(QtGui.QIcon.fromTheme("edit-copy", self.style().standardIcon(QtWidgets.QStyle.SP_FileIcon)))
+        self.copyButton.setIcon(QtGui.QIcon(commandIcon("edit-copy", "catalogbom.svg")))
+        self.copyButton.setToolTip("Copy the selected catalog entry to a new PartNumber")
         self.copyButton.setEnabled(False)
         self.copyButton.clicked.connect(self.copyPart)
         self.changeButton = QtWidgets.QPushButton("Change Part Details")
-        self.changeButton.setIcon(QtGui.QIcon.fromTheme("document-edit", self.style().standardIcon(QtWidgets.QStyle.SP_FileDialogDetailedView)))
+        self.changeButton.setIcon(QtGui.QIcon(commandIcon("edit-edit", "catalogbom.svg")))
+        self.changeButton.setToolTip("Edit the selected catalog entry's details")
         self.changeButton.setEnabled(False)
         self.changeButton.clicked.connect(self.changePart)
         self.deleteButton = QtWidgets.QPushButton("Delete")
-        self.deleteButton.setIcon(QtGui.QIcon.fromTheme("edit-delete", self.style().standardIcon(QtWidgets.QStyle.SP_TrashIcon)))
+        self.deleteButton.setIcon(QtGui.QIcon(commandIcon("edit-delete", "catalogbom.svg")))
+        self.deleteButton.setToolTip("Delete the selected catalog entry after confirmation")
         self.deleteButton.setEnabled(False)
         self.deleteButton.clicked.connect(self.deletePart)
         for actionButton in (self.addButton, self.copyButton, self.changeButton, self.deleteButton):
             actionsLayout.addWidget(actionButton)
+        if self.catalogOnly:
+            self.catalogMenuButton = QtWidgets.QToolButton()
+            self.catalogMenuButton.setText("Catalogs")
+            self.catalogMenuButton.setIcon(QtGui.QIcon(commandIcon("document-open", "catalogbom.svg")))
+            self.catalogMenuButton.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+            self.catalogMenuButton.setToolTip("Manage global/local sources and import/export row changes")
+            menu = QtWidgets.QMenu(self.catalogMenuButton)
+            menu.addAction("Open Global Catalog", lambda: self.openCatalogView(False))
+            localAvailable = self.catalogDocument is not None and catalog.localCatalog(self.catalogDocument) is not None
+            localAction = menu.addAction("Open Local Copy", lambda: self.openCatalogView(True))
+            localAction.setEnabled(localAvailable)
+            menu.addSeparator()
+            for text, callback in (("Import Global Changes into Local", lambda: self.transferCatalog(True)),
+                                   ("Export Local Changes to Global", lambda: self.transferCatalog(False)),
+                                   ("Use Local for This Document", lambda: self.useCatalog(True)),
+                                   ("Use Global for This Document", lambda: self.useCatalog(False))):
+                action = menu.addAction(text, callback)
+                action.setEnabled(localAvailable)
+            self.catalogMenuButton.setMenu(menu)
+            actionsLayout.addWidget(self.catalogMenuButton)
+            self.updateCatalogTitle()
         actionsLayout.addStretch(1)
         layout.addLayout(actionsLayout)
         self.sourceModel = QtGui.QStandardItemModel(self)
         self.sourceModel.setHorizontalHeaderLabels(catalog.COLUMNS)
         for entry in entries:
-            items = [QtGui.QStandardItem(entry[columnName]) for columnName in catalog.COLUMNS]
+            items = [QtGui.QStandardItem(entry.get(columnName, "")) for columnName in catalog.COLUMNS]
             for item in items:
                 item.setEditable(False)
             self.sourceModel.appendRow(items)
         self.proxyModel = CatalogFilter(self)
         self.proxyModel.setSourceModel(self.sourceModel)
+        self.typeTabs.currentChanged.connect(self.changeTypeTab)
+        self.categoryCombo.currentIndexChanged.connect(self.changeCategory)
         self.searchEdit.textChanged.connect(self.proxyModel.setSearch)
         filtersLayout = QtWidgets.QHBoxLayout()
         self.filterEdits = []
@@ -354,33 +590,121 @@ class CatalogDialog(QtWidgets.QDialog):
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table, 1)
         controlsLayout = QtWidgets.QHBoxLayout()
-        controlsLayout.addWidget(QtWidgets.QLabel("Quantity"))
-        self.quantityEdit = QtWidgets.QSpinBox()
-        self.quantityEdit.setRange(1, model.MAX_QUANTITY)
+        quantityLabel = QtWidgets.QLabel("Quantity")
+        quantityLabel.setVisible(not self.catalogOnly)
+        controlsLayout.addWidget(quantityLabel)
+        self.quantityEdit = QtWidgets.QDoubleSpinBox()
+        self.quantityEdit.setDecimals(6)
+        self.quantityEdit.setRange(0.000001, model.MAX_QUANTITY)
         existingQuantity = getattr(target, "PartQuantity", 1)
-        isAssembly = model.classifyTarget(target) == "assembly"
-        initialQuantity = existingQuantity if isinstance(existingQuantity, int) and 1 <= existingQuantity <= model.MAX_QUANTITY else 1
-        self.quantityEdit.setValue(initialQuantity if isAssembly else 1)
-        self.quantityEdit.setEnabled(isAssembly)
+        initialQuantity = existingQuantity if isinstance(existingQuantity, (int, float)) and 0 < existingQuantity <= model.MAX_QUANTITY else 1
+        self.quantityEdit.setValue(initialQuantity if materialAssembly is None and not self.isPlacement else 1)
+        self.quantityEdit.setEnabled(not self.isPlacement)
+        self.quantityEdit.setVisible(not self.catalogOnly)
         controlsLayout.addWidget(self.quantityEdit)
+        self.setBulkQuantity = QtWidgets.QCheckBox("Set quantity on all selected")
+        self.setBulkQuantity.setVisible(self.isBulk)
+        self.setBulkQuantity.toggled.connect(lambda checked: self.quantityEdit.setEnabled(checked))
+        if self.isBulk:
+            self.quantityEdit.setEnabled(False)
+        controlsLayout.addWidget(self.setBulkQuantity)
+        self.unitLabel = QtWidgets.QLabel()
+        self.unitLabel.setVisible(not self.catalogOnly)
+        self.unitLabel.setTextFormat(QtCore.Qt.PlainText)
+        controlsLayout.addWidget(self.unitLabel)
         controlsLayout.addStretch(1)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Apply | QtWidgets.QDialogButtonBox.Cancel)
         self.applyButton = buttons.button(QtWidgets.QDialogButtonBox.Apply)
+        if self.catalogOnly:
+            self.applyButton.setVisible(False)
+            buttons.button(QtWidgets.QDialogButtonBox.Cancel).setText("Close")
+            self.saveCatalogButton = buttons.addButton("Save Catalog", QtWidgets.QDialogButtonBox.ActionRole)
+            self.saveCatalogButton.setIcon(self.style().standardIcon(QtWidgets.QStyle.SP_DialogSaveButton))
+            self.saveCatalogButton.clicked.connect(self.saveCatalogFile)
+        if self.isPlacement:
+            self.applyButton.setText("Place")
         self.applyButton.setEnabled(False)
         self.applyButton.clicked.connect(self.apply)
         buttons.rejected.connect(self.reject)
         controlsLayout.addWidget(buttons)
         layout.addLayout(controlsLayout)
         self.table.selectionModel().selectionChanged.connect(self.updateApply)
-        currentPartNumber = getattr(target, "PartNumber", "")
+        if self.isPlacement:
+            self.typeTabs.setCurrentIndex(2)
+            self.typeTabs.setTabEnabled(0, False)
+            self.typeTabs.setTabEnabled(1, False)
+        currentPartNumber = getattr(target, "PartNumber", "") if materialAssembly is None and not self.isPlacement else ""
+        currentEntry = next((entry for entry in entries if entry["PartNumber"] == currentPartNumber), None)
+        if currentEntry is not None:
+            self.typeTabs.setCurrentIndex(catalog.CATALOG_TYPES.index(catalog.entryType(currentEntry)))
         for rowIndex in range(self.proxyModel.rowCount()):
             if self.proxyModel.data(self.proxyModel.index(rowIndex, 0)) == currentPartNumber:
                 self.table.selectRow(rowIndex)
                 break
 
+    def updateCatalogTitle(self):
+        if self.spreadsheet is not None:
+            self.setWindowTitle(f"Catalog Browser - {self.spreadsheet.Document.Label}/{self.spreadsheet.Label}")
+
+    def openCatalogView(self, useLocal):
+        try:
+            spreadsheet = catalog.localCatalog(self.catalogDocument) if useLocal and self.catalogDocument is not None else catalog.openCatalog(FreeCAD)
+            if spreadsheet is None:
+                raise ValueError("Store a local catalog first.")
+            self.spreadsheet = spreadsheet
+            self.reloadEntries(clearFilters=True)
+            self.updateCatalogTitle()
+        except Exception as error:
+            showError(error)
+
+    def useCatalog(self, useLocal):
+        try:
+            if self.catalogDocument is None:
+                raise ValueError("Open a model document first.")
+            self.spreadsheet = catalog.selectCatalogSource(FreeCAD, self.catalogDocument, useLocal)
+            self.reloadEntries(clearFilters=True)
+            self.updateCatalogTitle()
+        except Exception as error:
+            showError(error)
+
+    def transferCatalog(self, importToLocal):
+        try:
+            if self.catalogDocument is None:
+                raise ValueError("Open a model with a local catalog first.")
+            local = catalog.localCatalog(self.catalogDocument)
+            if local is None:
+                raise ValueError("Store a local catalog first.")
+            globalSheet = catalog.openCatalog(FreeCAD)
+            source, destination = (globalSheet, local) if importToLocal else (local, globalSheet)
+            changes = catalog.catalogChanges(source, destination)
+            if importToLocal:
+                relevant = catalog.usedPartNumbers(self.catalogDocument) | {entry["PartNumber"] for entry in catalog.readCatalog(local, allowEmpty=True)}
+                changes = [change for change in changes if change["PartNumber"] in relevant]
+            dialog = CatalogTransferDialog(source, destination, changes, "Import Global into Local" if importToLocal else "Export Local to Global", self)
+            if dialog.exec_() == QtWidgets.QDialog.Accepted:
+                self.catalogChanged = True
+                self.reloadEntries()
+        except Exception as error:
+            showError(error)
+
+    def changeTypeTab(self, index):
+        self.proxyModel.typeFilter = catalog.CATALOG_TYPES[index]
+        self.proxyModel.invalidate()
+
+    def changeCategory(self, index):
+        self.proxyModel.categoryFilter = self.categoryCombo.currentData() or ""
+        self.proxyModel.invalidate()
+
     def updateApply(self, selected, deselected):
         hasSelection = bool(self.table.selectionModel().selectedRows())
-        self.applyButton.setEnabled(hasSelection)
+        selectedRows = self.table.selectionModel().selectedRows()
+        unit = str(self.proxyModel.data(self.proxyModel.index(selectedRows[0].row(), 6)) or "") if selectedRows else ""
+        self.unitLabel.setText(unit if self.isMaterial else "")
+        if self.isMaterial:
+            isCount = unit.strip().casefold() in ("pcs", "pc", "piece", "pieces", "ea", "each")
+            self.quantityEdit.setDecimals(0 if isCount else 6)
+            self.quantityEdit.setMinimum(1 if isCount else 0.000001)
+        self.applyButton.setEnabled(not self.catalogOnly and hasSelection and (not self.isMaterial or bool(unit.strip())))
         self.copyButton.setEnabled(hasSelection and self.spreadsheet is not None)
         self.changeButton.setEnabled(hasSelection and self.spreadsheet is not None)
         self.deleteButton.setEnabled(hasSelection and self.spreadsheet is not None)
@@ -392,16 +716,33 @@ class CatalogDialog(QtWidgets.QDialog):
     def reloadEntries(self, selectedPartNumber=None, clearFilters=False):
         """Refresh shared catalog data after a committed row edit."""
         self.entries[:] = catalog.readCatalog(self.spreadsheet, allowEmpty=True)
+        previousCategory = self.categoryCombo.currentData()
+        self.categoryCombo.blockSignals(True)
+        self.categoryCombo.clear()
+        self.categoryCombo.addItem("All categories", "")
+        categories = set()
+        for entry in self.entries:
+            components = entry.get("Category", "").split("/")
+            categories.update("/".join(components[:index]) for index in range(1, len(components) + 1) if components[0])
+        for categoryPath in sorted(categories):
+            self.categoryCombo.addItem(categoryPath, categoryPath)
+        self.categoryCombo.setCurrentIndex(max(0, self.categoryCombo.findData(previousCategory)))
+        self.categoryCombo.blockSignals(False)
+        self.changeCategory(0)
         self.sourceModel.removeRows(0, self.sourceModel.rowCount())
         for entry in self.entries:
-            items = [QtGui.QStandardItem(entry[columnName]) for columnName in catalog.COLUMNS]
+            items = [QtGui.QStandardItem(entry.get(columnName, "")) for columnName in catalog.COLUMNS]
             for item in items:
                 item.setEditable(False)
             self.sourceModel.appendRow(items)
         if clearFilters:
+            self.categoryCombo.setCurrentIndex(0)
             self.searchEdit.clear()
             for filterEdit in self.filterEdits:
                 filterEdit.clear()
+        selectedEntry = next((entry for entry in self.entries if entry["PartNumber"] == selectedPartNumber), None)
+        if selectedEntry is not None:
+            self.typeTabs.setCurrentIndex(catalog.CATALOG_TYPES.index(catalog.entryType(selectedEntry)))
         for rowIndex in range(self.proxyModel.rowCount()):
             if self.proxyModel.data(self.proxyModel.index(rowIndex, 0)) == selectedPartNumber:
                 self.table.selectRow(rowIndex)
@@ -409,7 +750,7 @@ class CatalogDialog(QtWidgets.QDialog):
         self.updateApply(None, None)
 
     def addPart(self):
-        editorDialog = CatalogEntryDialog(self.spreadsheet, parent=self)
+        editorDialog = CatalogEntryDialog(self.spreadsheet, parent=self, defaultType=catalog.CATALOG_TYPES[self.typeTabs.currentIndex()])
         if editorDialog.exec_() == QtWidgets.QDialog.Accepted:
             self.catalogChanged = True
             self.reloadEntries(editorDialog.savedEntry["PartNumber"], clearFilters=True)
@@ -459,13 +800,87 @@ class CatalogDialog(QtWidgets.QDialog):
         except Exception as error:
             showError(error)
 
+    def saveCatalogFile(self):
+        """Explicitly save the catalog document without closing its management browser."""
+        try:
+            if self.spreadsheet is None or not self.spreadsheet.Document.FileName:
+                raise ValueError("The catalog needs a saved filename. Configure it in Settings first.")
+            catalog.readCatalog(self.spreadsheet, allowEmpty=True)
+            self.spreadsheet.Document.save()
+        except Exception as error:
+            showError(error)
+
     def apply(self):
+        if self.catalogOnly:
+            return
         selectedRows = self.table.selectionModel().selectedRows()
         if not selectedRows:
             return
         partNumber = self.proxyModel.data(self.proxyModel.index(selectedRows[0].row(), 0))
         try:
-            model.assignPartNumber(self.target, partNumber, self.quantityEdit.value())
+            if self.spreadsheet is not None:
+                entries = catalog.readCatalog(self.spreadsheet, allowEmpty=True)
+            else:
+                entries = self.entries
+            entry = catalog.findEntry(entries, partNumber)
+            if self.isPlacement:
+                dialog = StockPlacementDialog(self.placementDocument, entry, self.placementParent, self)
+                if dialog.exec_() != QtWidgets.QDialog.Accepted:
+                    return
+            elif self.materialAssembly is not None:
+                model.addMaterialLine(self.materialAssembly, entry, self.quantityEdit.value())
+            elif self.isBulk:
+                quantity = self.quantityEdit.value() if self.setBulkQuantity.isChecked() else None
+                model.assignPartNumbers(self.assignmentTargets, partNumber, quantity, entry["Unit"])
+            else:
+                model.assignPartNumber(self.target, partNumber, self.quantityEdit.value(), entry["Unit"])
+        except Exception as error:
+            showError(error)
+            return
+        self.accept()
+
+
+class StockPlacementDialog(QtWidgets.QDialog):
+    """Prompt for finished board/panel size while retaining catalog thickness/radius."""
+
+    def __init__(self, document, entry, assembly=None, parent=None):
+        super().__init__(parent or FreeCADGui.getMainWindow())
+        self.document, self.entry, self.assembly = document, dict(entry), assembly
+        self.placedPart = None
+        spec = catalog.stockDimensions(FreeCAD, entry)
+        self.setWindowTitle("Place Stock - " + entry["PartNumber"])
+        layout = QtWidgets.QVBoxLayout(self)
+        form = QtWidgets.QFormLayout()
+        self.modeCombo = QtWidgets.QComboBox()
+        self.modeCombo.addItems(("Board", "Panel"))
+        self.lengthEdit = QtWidgets.QLineEdit(f"{spec['stockLength']:.12g} mm")
+        self.widthEdit = QtWidgets.QLineEdit(f"{spec['stockWidth']:.12g} mm")
+        self.widthEdit.setEnabled(False)
+        self.modeCombo.currentIndexChanged.connect(lambda index: self.widthEdit.setEnabled(index == 1))
+        for editor in (self.lengthEdit, self.widthEdit):
+            editor.setToolTip("Enter a length with units; bare numbers use the catalog Stock Unit")
+        form.addRow("Mode", self.modeCombo)
+        form.addRow("Length", self.lengthEdit)
+        form.addRow("Width", self.widthEdit)
+        form.addRow("Thickness", QtWidgets.QLabel(f"{spec['stockHeight']:.12g} mm"))
+        form.addRow("Edge radius", QtWidgets.QLabel(f"{spec['stockRadius']:.12g} mm"))
+        layout.addLayout(form)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
+        buttons.addButton("Place", QtWidgets.QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(self.place)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def place(self):
+        try:
+            finished = dict(self.entry)
+            finished["stockLength"] = self.lengthEdit.text()
+            if self.modeCombo.currentIndex() == 1:
+                finished["stockWidth"] = self.widthEdit.text()
+            sizes = catalog.stockDimensions(FreeCAD, finished)
+            self.placedPart = placement.placeStock(FreeCAD, self.document, self.entry, sizes["stockLength"], sizes["stockWidth"], self.assembly)
+            if FreeCAD.GuiUp and FreeCADGui.activeDocument() is not None:
+                FreeCADGui.activeDocument().activeView().fitAll()
         except Exception as error:
             showError(error)
             return
@@ -500,15 +915,33 @@ class LookupDialog(QtWidgets.QDialog):
         layout.addWidget(scrollArea, 1)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
         self.editButton = buttons.addButton("Edit", QtWidgets.QDialogButtonBox.ActionRole)
+        self.editButton.setIcon(QtGui.QIcon(commandIcon("edit-edit", "catalogbom.svg")))
+        self.editButton.setToolTip("Change this object's catalog assignment")
         self.editButton.clicked.connect(self.edit)
         buttons.rejected.connect(self.reject)
+        self.manageButton = buttons.addButton("Manage Catalogs", QtWidgets.QDialogButtonBox.ActionRole)
+        self.manageButton.setIcon(QtGui.QIcon(commandIcon("document-open", "catalogbom.svg")))
+        self.manageButton.clicked.connect(self.manageCatalogs)
         layout.addWidget(buttons)
         self.refresh()
 
     def refresh(self):
         entry = catalog.findEntry(self.entries, getattr(self.target, "PartNumber", ""))
         for columnName, valueLabel in self.valueLabels.items():
-            valueLabel.setText(entry[columnName])
+            valueLabel.setText(entry.get(columnName, ""))
+
+    def manageCatalogs(self):
+        try:
+            manager = CatalogDialog(None, list(self.entries), spreadsheet=self.spreadsheet, catalogOnly=True, catalogDocument=self.target.Document)
+            manager.exec_()
+            self.entries[:] = catalog.loadCatalog(FreeCAD, self.target.Document)
+            self.spreadsheet = model.getCatalogSpreadsheet(self.target.Document)
+            self.refresh()
+        except Exception as error:
+            for valueLabel in self.valueLabels.values():
+                valueLabel.clear()
+            self.valueLabels["PartNumber"].setText(getattr(self.target, "PartNumber", ""))
+            showError(error)
 
     def edit(self):
         """Reuse the assignment picker and refresh details only after an accepted edit."""
@@ -533,7 +966,7 @@ class SettingsCommand:
 
     def GetResources(self):
         return {"MenuText": "Settings", "ToolTip": "Choose the global Catalog BOM spreadsheet",
-                "Pixmap": str(ICON_FOLDER / "settings.svg")}
+                "Pixmap": commandIcon("preferences-general", "settings.svg")}
 
     def IsActive(self):
         return True
@@ -549,18 +982,18 @@ class AddPartNumberCommand:
     """Validate a model selection before opening the shared assignment picker."""
 
     def GetResources(self):
-        return {"MenuText": "Add PartNumber", "ToolTip": "Assign a catalog part number to the selected part or assembly",
-                "Pixmap": str(ICON_FOLDER / "catalogbom.svg")}
+        return {"MenuText": "Add PartNumber", "ToolTip": "Assign a catalog part number to a part, assembly, or material line",
+                "Pixmap": commandIcon("Draft_Label", "catalogbom.svg")}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
 
     def Activated(self):
         try:
-            target = selectedTarget()
-            model.validateProperties(target)
+            targets = selectedAssignmentTargets()
+            target = targets[0]
             entries = catalog.loadCatalog(FreeCAD, target.Document)
-            CatalogDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document)).exec_()
+            CatalogDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document), targets=targets).exec_()
         except Exception as error:
             showError(error)
 
@@ -578,6 +1011,7 @@ class LookupPartNumberCommand:
     def Activated(self):
         try:
             target = selectedTarget()
+            model.assignmentKind(target)
             if "PartNumber" not in target.PropertiesList:
                 raise ValueError("The selected object has no assigned PartNumber. Use Add PartNumber first.")
             if target.getTypeIdOfProperty("PartNumber") != "App::PropertyString":
@@ -608,10 +1042,198 @@ class LoadDimensionsCommand:
             showError(error)
 
 
+class AddMaterialLineCommand:
+    """Add one bulk-material row under an assembly without creating geometry."""
+
+    def GetResources(self):
+        return {"MenuText": "Add Material Line", "ToolTip": "Add a catalog material and usage quantity to the selected assembly",
+                "Pixmap": commandIcon("list-add", "catalogbom.svg")}
+
+    def IsActive(self):
+        return FreeCAD.ActiveDocument is not None
+
+    def Activated(self):
+        try:
+            assembly = selectedTarget()
+            if assembly.isDerivedFrom("App::Link") or model.classifyTarget(assembly) != "assembly":
+                raise ValueError("Select the source assembly container to add a material line.")
+            entries = catalog.loadCatalog(FreeCAD, assembly.Document)
+            CatalogDialog(assembly, entries, spreadsheet=model.getCatalogSpreadsheet(assembly.Document), materialAssembly=assembly).exec_()
+        except Exception as error:
+            showError(error)
+
+
+class BOMDialog(QtWidgets.QDialog):
+    """Create/regenerate native spreadsheets using global profiles and report snapshots."""
+
+    def __init__(self, root, report=None):
+        super().__init__(FreeCADGui.getMainWindow())
+        import json
+
+        self.root = root
+        self.report = report
+        self.setWindowTitle("Generate Catalog BOM")
+        layout = QtWidgets.QVBoxLayout(self)
+        form = QtWidgets.QFormLayout()
+        self.profileCombo = QtWidgets.QComboBox()
+        self.profileCombo.setEditable(True)
+        self.profileCombo.setToolTip("Choose a saved profile or type a new name. Stores report type, end trim, and assembly inclusion.")
+        self.profiles = preferences.getBOMProfiles(FreeCAD)
+        self.profileCombo.addItems(list(self.profiles))
+        self.reportCombo = QtWidgets.QComboBox()
+        self.reportCombo.addItems(bom.REPORT_TYPES)
+        self.trimEdit = QtWidgets.QDoubleSpinBox()
+        self.trimEdit.setRange(0, 1000000)
+        self.trimEdit.setDecimals(4)
+        self.trimEdit.setSuffix(" mm")
+        self.includeAssemblies = QtWidgets.QCheckBox("Include assembly PartNumber assignments")
+        self.includeAssemblies.setToolTip("Including both parent assignments and child materials can double-count purchases")
+        form.addRow("Profile", self.profileCombo)
+        form.addRow("Report", self.reportCombo)
+        form.addRow("Trim at each stock end", self.trimEdit)
+        form.addRow(self.includeAssemblies)
+        layout.addLayout(form)
+        self.profileCombo.currentTextChanged.connect(self.loadProfile)
+        self.loadProfile(self.profileCombo.currentText())
+        if report is not None:
+            settings = json.loads(report.ReportSettings)
+            self.reportCombo.setCurrentText(bom.reportName(report.ReportType))
+            self.trimEdit.setValue(settings.get("endTrim", 0))
+            self.includeAssemblies.setChecked(settings.get("includeAssemblies", False))
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
+        self.saveProfileButton = buttons.addButton("Save Profile", QtWidgets.QDialogButtonBox.ActionRole)
+        self.saveProfileButton.setIcon(QtGui.QIcon(commandIcon("document-save", "catalogbom.svg")))
+        self.saveProfileButton.clicked.connect(self.saveProfile)
+        buttons.addButton("Generate", QtWidgets.QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(self.generate)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def loadProfile(self, name):
+        if name not in self.profiles:
+            return
+        settings = self.profiles.get(name, {})
+        self.reportCombo.setCurrentText(bom.reportName(settings.get("reportType", "Purchase List")))
+        self.trimEdit.setValue(settings.get("endTrim", 0))
+        self.includeAssemblies.setChecked(settings.get("includeAssemblies", False))
+
+    def saveProfile(self):
+        try:
+            settings = {"reportType": self.reportCombo.currentText(), "endTrim": self.trimEdit.value(), "includeAssemblies": self.includeAssemblies.isChecked()}
+            preferences.saveBOMProfile(FreeCAD, self.profileCombo.currentText(), settings)
+            self.profiles = preferences.getBOMProfiles(FreeCAD)
+            name = self.profileCombo.currentText().strip()
+            if self.profileCombo.findText(name) < 0:
+                self.profileCombo.addItem(name)
+            self.profileCombo.setCurrentText(name)
+        except Exception as error:
+            showError(error)
+
+    def generate(self):
+        try:
+            settings = {"reportType": self.reportCombo.currentText(), "endTrim": self.trimEdit.value(), "includeAssemblies": self.includeAssemblies.isChecked()}
+            if not self.profileCombo.currentText().strip():
+                raise ValueError("Enter a profile name.")
+            self.report = bom.generateReport(FreeCAD, self.root, settings["reportType"], settings["endTrim"], settings["includeAssemblies"], self.report)
+            preferences.saveBOMProfile(FreeCAD, self.profileCombo.currentText(), settings)
+        except Exception as error:
+            showError(error)
+            return
+        self.accept()
+
+
+class GenerateBOMCommand:
+    def GetResources(self):
+        return {"MenuText": "Generate BOM", "ToolTip": "Generate or refresh Parts List, Purchase List, and cut-plan reports", "Pixmap": commandIcon("Assembly_BillOfMaterials", "catalogbom.svg")}
+
+    def IsActive(self):
+        return FreeCAD.ActiveDocument is not None
+
+    def Activated(self):
+        try:
+            selection = FreeCADGui.Selection.getSelectionEx()
+            if len(selection) != 1 or selection[0].SubElementNames:
+                raise ValueError("Select one assembly/part scope or an existing Catalog BOM report.")
+            target = selection[0].Object
+            if target.Document is not FreeCAD.ActiveDocument:
+                raise ValueError("Select a BOM scope in the active document.")
+            if "CatalogBOMReport" in target.PropertiesList and target.CatalogBOMReport:
+                root = target.Document.getObject(target.ScopeName)
+                if root is None:
+                    raise ValueError("The saved BOM scope no longer exists.")
+                BOMDialog(root, target).exec_()
+            else:
+                model.assignmentKind(target)
+                BOMDialog(target).exec_()
+        except Exception as error:
+            showError(error)
+
+
+class PlaceStockCommand:
+    def GetResources(self):
+        return {"MenuText": "Place Stock", "ToolTip": "Place a board or panel from catalog Stock geometry", "Pixmap": commandIcon("PartDesign_AdditiveBox", "dimensions.svg")}
+
+    def IsActive(self):
+        return FreeCAD.ActiveDocument is not None
+
+    def Activated(self):
+        try:
+            document = FreeCAD.ActiveDocument
+            if document is None:
+                raise ValueError("Open a document before placing stock.")
+            entries = catalog.loadCatalog(FreeCAD, document)
+            CatalogDialog(document, entries, spreadsheet=model.getCatalogSpreadsheet(document), placementDocument=document).exec_()
+        except Exception as error:
+            showError(error)
+
+
+class OpenCatalogCommand:
+    """Manage catalog rows independently of any selected model or assignment."""
+
+    def GetResources(self):
+        return {"MenuText": "Open Catalog", "ToolTip": "Browse and edit the global catalog without assigning a part number", "Pixmap": commandIcon("document-open", "catalogbom.svg")}
+
+    def IsActive(self):
+        return True
+
+    def Activated(self):
+        try:
+            document = FreeCAD.ActiveDocument
+            spreadsheet = catalog.activeLocalCatalog(document) if document is not None else None
+            if spreadsheet is None:
+                spreadsheet = catalog.openCatalog(FreeCAD)
+            CatalogDialog(None, catalog.readCatalog(spreadsheet, allowEmpty=True), spreadsheet=spreadsheet, catalogOnly=True, catalogDocument=document).exec_()
+        except Exception as error:
+            showError(error)
+
+
+class StoreLocalCatalogCommand:
+    """Store evaluated used rows locally and replace the workbench catalog dependency."""
+
+    def GetResources(self):
+        return {"MenuText": "Store Local Catalog", "ToolTip": "Embed only used catalog entries in the active model for sharing", "Pixmap": commandIcon("document-save-as", "catalogbom.svg")}
+
+    def IsActive(self):
+        return FreeCAD.ActiveDocument is not None
+
+    def Activated(self):
+        try:
+            document = FreeCAD.ActiveDocument
+            if document is None:
+                raise ValueError("Open a model document first.")
+            StoreLocalCatalogDialog(document).exec_()
+        except Exception as error:
+            showError(error)
+
+
 def registerCommands():
     """Register stable command identifiers when the workbench is initialized."""
     FreeCADGui.addCommand(COMMAND_NAMES[0], SettingsCommand())
     FreeCADGui.addCommand(COMMAND_NAMES[1], AddPartNumberCommand())
     FreeCADGui.addCommand(COMMAND_NAMES[2], LookupPartNumberCommand())
-    FreeCADGui.addCommand(COMMAND_NAMES[3], LoadDimensionsCommand())
+    FreeCADGui.addCommand(COMMAND_NAMES[3], AddMaterialLineCommand())
+    FreeCADGui.addCommand(COMMAND_NAMES[4], PlaceStockCommand())
+    FreeCADGui.addCommand(COMMAND_NAMES[5], GenerateBOMCommand())
+    FreeCADGui.addCommand(COMMAND_NAMES[6], OpenCatalogCommand())
+    FreeCADGui.addCommand(COMMAND_NAMES[7], StoreLocalCatalogCommand())
     return list(COMMAND_NAMES)

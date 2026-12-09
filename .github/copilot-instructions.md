@@ -12,13 +12,16 @@ Keep changes focused and preserve unrelated user edits.
 ## Documentation
 
 Read [the architecture](../docs/architecture.md) and
-[the user guide](../docs/userguide.md) before changing project behavior.
+[the user guide](../wiki/User-Guide.md) before changing project behavior.
 Keep both documents up to date with changes prompted by the user, updating the
 relevant sections in the same change as the implementation. Document architectural
 decisions and module responsibilities in the architecture, and installation,
 workflows, visible behavior, and troubleshooting in the user guide.
 Describe implemented behavior accurately; clearly distinguish planned features
 and unverified behavior from working functionality.
+The user guide is maintained in wiki/User-Guide.md and published to the native
+GitHub Wiki. Do not recreate a duplicate docs/userguide.md. Update wiki navigation
+and publication instructions if pages change; Wiki publication is a separate push.
 
 ## Python Programming Instructions
 

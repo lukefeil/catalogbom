@@ -10,7 +10,7 @@ try:
 except ImportError:
     FreeCAD = None
 
-from catalogbom import catalog, model, preferences, dimensions
+from catalogbom import catalog, model, preferences, dimensions, bom, placement
 
 
 @unittest.skipUnless(FreeCAD is not None, "Requires FreeCAD's bundled Python")
@@ -34,12 +34,610 @@ class NativeTests(unittest.TestCase):
 
         sheet = document.addObject("Spreadsheet::Sheet", name)
         sheet.Label = "A freely named catalog"
-        rows = [catalog.COLUMNS, ["PN-001", "Bolt", "Acme", "Model X", "A part", "M6", "ea"]]
+        rows = [catalog.COLUMNS, ["PN-001", "Part", "Acme", "Model X", "A part", "M6", "ea"]]
         for rowIndex, row in enumerate(rows, 1):
             for columnIndex, value in enumerate(row):
                 sheet.set(f"{chr(65 + columnIndex)}{rowIndex}", value)
         document.recompute()
         return sheet
+
+    def test_decimal_quantities_and_report_time_measurement(self):
+        import PartDesign
+
+        part = self.document.addObject("App::Part", "StockPart")
+        body = self.document.addObject("PartDesign::Body", "StockBody")
+        part.addObject(body)
+        box = body.newObject("PartDesign::AdditiveBox", "StockBox")
+        box.Length = 100
+        box.Width = 20
+        box.Height = 3
+        body.Tip = box
+        self.document.recompute()
+        part.addProperty("App::PropertyInteger", "PartQuantity", "Catalog BOM")
+        part.PartQuantity = 2
+        model.assignPartNumber(part, "STOCK", 2.5)
+        self.assertEqual(part.getTypeIdOfProperty("PartQuantity"), "App::PropertyFloat")
+        self.assertEqual(part.PartQuantity, 2.5)
+        measured = dimensions.measureStock(part)
+        self.assertEqual(measured, {"Length": 100, "Width": 20, "Height": 3})
+        self.assertNotIn("Length", part.PropertiesList)
+        box.Length = 120
+        body.Placement.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 35)
+        self.document.recompute()
+        self.assertAlmostEqual(dimensions.measureStock(part)["Length"], 120)
+
+    def test_place_stock_box_and_four_longitudinal_fillets(self):
+        entry = {name: "" for name in catalog.COLUMNS}
+        entry.update(PartNumber="2x4", Type="Stock", Unit="in", stockLength="96", stockWidth="1.5", stockHeight="3.5", toolingTakeoff="0.125", stockRadius="0")
+        part = placement.placeStock(FreeCAD, self.document, entry, 600)
+        self.assertEqual(part.PartNumber, "2x4")
+        self.assertEqual(part.PartQuantity, 1)
+        self.assertNotIn("Length", part.PropertiesList)
+        body = dimensions.nestedBody(part)
+        self.assertEqual(body.Tip.TypeId, "PartDesign::AdditiveBox")
+        entry["stockRadius"] = "0.25 in"
+        rounded = placement.placeStock(FreeCAD, self.document, entry, 500)
+        roundedBody = dimensions.nestedBody(rounded)
+        self.assertEqual(roundedBody.Tip.TypeId, "PartDesign::Fillet")
+        self.assertEqual(len(roundedBody.Tip.Base[1]), 4)
+        self.assertAlmostEqual(roundedBody.Tip.Radius.Value, 6.35)
+        self.assertAlmostEqual(dimensions.measureStock(rounded)["Length"], 500)
+        self.assertAlmostEqual(dimensions.measureStock(rounded)["Width"], 38.1)
+        self.assertNotIn("Width", rounded.PropertiesList)
+
+    def test_place_stock_browser_and_panel_prompt(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        entry = {name: "" for name in catalog.COLUMNS}
+        entry.update(PartNumber="Panel", Type="Stock", Unit="mm", stockLength="2400", stockWidth="1200", stockHeight="18", stockRadius="0")
+
+        def placePanel(dialog):
+            self.assertFalse(dialog.widthEdit.isEnabled())
+            dialog.modeCombo.setCurrentIndex(1)
+            dialog.lengthEdit.setText("600 mm")
+            dialog.widthEdit.setText("400 mm")
+            dialog.place()
+            return dialog.result()
+
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            browser = commands.CatalogDialog(self.document, [entry], placementDocument=self.document)
+            self.assertEqual(browser.typeTabs.currentIndex(), 2)
+            self.assertFalse(browser.typeTabs.isTabEnabled(0))
+            browser.table.selectRow(0)
+            with patch.object(commands.StockPlacementDialog, "exec_", placePanel):
+                browser.applyButton.click()
+            self.assertEqual(browser.result(), QtWidgets.QDialog.Accepted)
+        part = next(documentObject for documentObject in self.document.Objects if documentObject.isDerivedFrom("App::Part") and "PartNumber" in documentObject.PropertiesList)
+        self.assertEqual(dimensions.measureStock(part), {"Length": 600, "Width": 400, "Height": 18})
+        self.assertNotIn("Width", part.PropertiesList)
+
+    def test_geometry_only_parts_and_grouped_purchase_cutoffs(self):
+        import Assembly
+
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Unit="mm", stockLength="1000", stockWidth="500", stockHeight="18", toolingTakeoff="2", stockRadius="0")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        root = self.document.addObject("Assembly::AssemblyObject", "Panels")
+        model.assignPartNumber(root, "PN-001", 3)
+        part = placement.placeStock(FreeCAD, self.document, entry, 600, 400, parent=root)
+        model.assignPartNumber(part, "PN-001", 2)
+        partProperties = tuple(part.PropertiesList)
+        report = bom.generateReport(FreeCAD, root, "Parts List")
+        self.assertEqual(str(report.get("D2")), "600")
+        self.assertEqual(str(report.get("E2")), "400")
+        self.assertEqual(str(report.get("H2")), "6")
+        bom.generateReport(FreeCAD, root, "Purchase List", report=report)
+        self.assertEqual(str(report.get("D2")), "6000")
+        self.assertEqual(str(report.get("E2")), "6")
+        self.assertIn("Stock 1:", str(report.get("F2")))
+        self.assertIn("Stock 6:", str(report.get("F2")))
+        self.assertEqual(tuple(part.PropertiesList), partProperties)
+        self.assertNotIn("Length", part.PropertiesList)
+
+    def test_stock_reports_labels_and_item_length_units(self):
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Unit="in", stockLength="96", stockWidth="1.5", stockHeight="3.5", toolingTakeoff="0.125", stockRadius="0")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        part = placement.placeStock(FreeCAD, self.document, entry, 609.6)
+        part.Label = "Front leg"
+        report = bom.generateReport(FreeCAD, part, "Parts List")
+        self.assertEqual(str(report.get("D2")), "24")
+        self.assertEqual(str(report.get("E2")), "1.5")
+        self.assertEqual(str(report.get("I2")), "Front leg")
+        self.assertEqual(str(report.get("J2")), "in")
+        bom.generateReport(FreeCAD, part, "Purchase List", report=report)
+        self.assertIn("Front leg: 24 x 1.5 in", str(report.get("F2")))
+        self.assertEqual(str(report.get("G2")), "Front leg")
+        bom.generateReport(FreeCAD, part, "Cut Plan", report=report)
+        self.assertEqual(str(report.get("D2")), "24")
+        self.assertEqual(str(report.get("K2")), "Front leg")
+        self.assertEqual(str(report.get("L2")), "in")
+
+    def test_place_stock_command_ignores_selection_and_creates_at_root(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from unittest.mock import Mock
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Unit="mm", stockLength="1000", stockWidth="100", stockHeight="18", toolingTakeoff="2", stockRadius="0")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        selectedPart = self.document.addObject("App::Part", "PreviouslySelectedPart")
+        selectionAPI = Mock()
+        selectionAPI.getSelectionEx.return_value = [Mock(Object=selectedPart, SubElementNames=[])]
+
+        def chooseStock(browser):
+            self.assertIs(browser.placementDocument, self.document)
+            self.assertIsNone(browser.placementParent)
+            browser.table.selectRow(0)
+            browser.applyButton.click()
+            return browser.result()
+
+        def enterSize(dialog):
+            dialog.lengthEdit.setText("400 mm")
+            dialog.place()
+            return dialog.result()
+
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(commands.CatalogDialog, "exec_", chooseStock), patch.object(commands.StockPlacementDialog, "exec_", enterSize):
+            FreeCAD.setActiveDocument(self.document.Name)
+            commands.PlaceStockCommand().Activated()
+            selectionAPI.getSelectionEx.assert_not_called()
+        part = next(obj for obj in self.document.Objects if obj.isDerivedFrom("App::Part") and "PartNumber" in obj.PropertiesList)
+        self.assertNotIn(part, selectedPart.Group)
+        self.assertIsNone(part.getParentGeoFeatureGroup())
+        self.assertAlmostEqual(dimensions.measureStock(part)["Length"], 400)
+
+    def test_package_entry_and_purchase_report(self):
+        import Assembly
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Standard", Unit="pcs", packageSize="10", Price="4.99")
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            editor = commands.CatalogEntryDialog(sheet, entry)
+            self.assertTrue(editor.fieldEditors["packageSize"].isEnabled())
+            editor.save()
+            self.assertEqual(editor.result(), QtWidgets.QDialog.Accepted)
+            stockEditor = commands.CatalogEntryDialog(sheet, entry)
+            stockEditor.fieldEditors["Type"].setCurrentText("Stock")
+            self.assertFalse(stockEditor.fieldEditors["packageSize"].isEnabled())
+            stockEditor.reject()
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        root = self.document.addObject("Assembly::AssemblyObject", "PackageProduct")
+        model.addMaterialLine(root, entry, 7)
+        model.addMaterialLine(root, entry, 4)
+        report = bom.generateReport(FreeCAD, root, "Purchase List")
+        self.assertEqual(str(report.get("C2")), "packages")
+        self.assertEqual(str(report.get("D2")), "2")
+        self.assertEqual(str(report.get("H2")), "11")
+        self.assertEqual(str(report.get("I2")), "pcs")
+        self.assertEqual(str(report.get("J2")), "10")
+        self.assertEqual(str(report.get("K2")), "20")
+        self.assertEqual(str(report.get("L2")), "9")
+        self.assertEqual(str(report.get("M2")), "4.99")
+        self.assertEqual(str(report.get("N2")), "9.98")
+        self.assertEqual(catalog.readCatalog(sheet)[0]["packageSize"], "10")
+
+    def test_bulk_assignments_preserve_quantities_and_undo_atomically(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.document.UndoMode = 1
+        parts = [self.document.addObject("App::Part", name) for name in ("FirstPart", "SecondPart")]
+        model.assignPartNumber(parts[0], "OLD-A", 2)
+        model.assignPartNumber(parts[1], "OLD-B", 3)
+        model.assignPartNumbers(parts, "NEW")
+        self.assertEqual([(part.PartNumber, part.PartQuantity) for part in parts], [("NEW", 2), ("NEW", 3)])
+        self.document.undo()
+        self.assertEqual([part.PartNumber for part in parts], ["OLD-A", "OLD-B"])
+        parts[1].setEditorMode("PartNumber", 1)
+        with self.assertRaises(ValueError):
+            model.assignPartNumbers(parts, "INVALID")
+        self.assertEqual(parts[0].PartNumber, "OLD-A")
+        parts[1].setEditorMode("PartNumber", 0)
+        entry = {name: "" for name in catalog.COLUMNS}
+        entry.update(PartNumber="CATALOG", Type="Part", Unit="pcs")
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            picker = commands.CatalogDialog(parts[0], [entry], targets=parts)
+            self.assertFalse(picker.quantityEdit.isEnabled())
+            picker.table.selectRow(0)
+            picker.applyButton.click()
+            self.assertEqual([part.PartQuantity for part in parts], [2, 3])
+            picker = commands.CatalogDialog(parts[0], [entry], targets=parts)
+            picker.setBulkQuantity.setChecked(True)
+            picker.quantityEdit.setValue(4.5)
+            picker.table.selectRow(0)
+            picker.applyButton.click()
+            self.assertEqual([part.PartQuantity for part in parts], [4.5, 4.5])
+
+    def test_bulk_command_selection_and_midwrite_rollback(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from unittest.mock import Mock
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.document.UndoMode = 1
+        sheet = self.createCatalogSheet(self.document)
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        parts = [self.document.addObject("App::Part", name) for name in ("BulkA", "BulkB")]
+        for part in parts:
+            model.assignPartNumber(part, "ORIGINAL", 2)
+        selectionAPI = Mock()
+        selectionAPI.getSelectionEx.return_value = [Mock(Object=part, SubElementNames=[]) for part in parts]
+
+        def applyPicker(dialog):
+            self.assertEqual(dialog.assignmentTargets, parts)
+            dialog.table.selectRow(0)
+            dialog.applyButton.click()
+            return dialog.result()
+
+        with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec_", applyPicker):
+            FreeCAD.setActiveDocument(self.document.Name)
+            commands.AddPartNumberCommand().Activated()
+        self.assertEqual([part.PartNumber for part in parts], ["PN-001", "PN-001"])
+        originalAssign = model.assignPartNumber
+
+        def failSecond(target, *arguments, **keywords):
+            if target is parts[1]:
+                raise RuntimeError("Injected assignment failure")
+            return originalAssign(target, *arguments, **keywords)
+
+        with patch.object(model, "assignPartNumber", side_effect=failSecond):
+            with self.assertRaises(RuntimeError):
+                model.assignPartNumbers(parts, "MUST-ROLL-BACK")
+        self.assertEqual([part.PartNumber for part in parts], ["PN-001", "PN-001"])
+
+    def test_full_length_stock_needs_no_cut_in_report(self):
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Unit="in", stockLength="48", stockWidth="1.5", stockHeight="3.5", toolingTakeoff="0.125", stockRadius="0")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        part = placement.placeStock(FreeCAD, self.document, entry, 1219.2)
+        report = bom.generateReport(FreeCAD, part, "Cut Plan")
+        self.assertEqual(str(report.get("D2")), "48")
+        self.assertEqual(str(report.get("E2")), "0")
+        self.assertEqual(str(report.get("F2")), "0")
+        self.assertEqual(str(report.get("L2")), "in")
+
+    def test_open_catalog_command_without_model_selection_or_dependency(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from unittest.mock import Mock
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sourceDocument = None
+        try:
+            with TemporaryDirectory() as folderPath:
+                filePath = Path(folderPath) / "ManageCatalog.FCStd"
+                spreadsheet = catalog.createCatalog(FreeCAD, str(filePath))
+                preferences.saveCatalogSelection(FreeCAD, spreadsheet)
+                FreeCAD.closeDocument(spreadsheet.Document.Name)
+                FreeCAD.setActiveDocument("")
+                selectionAPI = Mock()
+
+                def manage(browser):
+                    self.assertTrue(browser.catalogOnly)
+                    self.assertIsNone(browser.target)
+                    self.assertTrue(browser.quantityEdit.isHidden())
+                    self.assertTrue(browser.applyButton.isHidden())
+                    entry = {name: "" for name in catalog.COLUMNS}
+                    entry.update(PartNumber="MANAGED", Type="Part", Unit="pcs")
+                    catalog.writeEntry(browser.spreadsheet, entry)
+                    browser.reloadEntries("MANAGED")
+                    browser.apply()
+                    self.assertEqual(browser.result(), QtWidgets.QDialog.Rejected)
+                    browser.saveCatalogButton.click()
+                    browser.reject()
+                    return browser.result()
+
+                with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec_", manage):
+                    command = commands.OpenCatalogCommand()
+                    self.assertTrue(command.IsActive())
+                    command.Activated()
+                    selectionAPI.getSelectionEx.assert_not_called()
+                self.assertIsNone(model.getSettings(self.document))
+                sourceDocument = next(document for document in FreeCAD.listDocuments().values() if document.FileName == str(filePath))
+                self.assertIsNone(model.getSettings(sourceDocument))
+                FreeCAD.closeDocument(sourceDocument.Name)
+                sourceDocument = FreeCAD.openDocument(str(filePath))
+                self.assertEqual(catalog.readCatalog(sourceDocument.getObject("Catalog"))[0]["PartNumber"], "MANAGED")
+        finally:
+            if sourceDocument is not None:
+                FreeCAD.closeDocument(sourceDocument.Name)
+
+    def test_command_icon_semantics_and_catalog_edit_symbols(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        iconRequests = []
+
+        def captureIcon(name, fallback):
+            iconRequests.append(name)
+            return str(commands.ICON_FOLDER / fallback)
+
+        with patch.object(commands, "commandIcon", side_effect=captureIcon):
+            commands.AddPartNumberCommand().GetResources()
+            commands.AddMaterialLineCommand().GetResources()
+            commands.PlaceStockCommand().GetResources()
+            commands.GenerateBOMCommand().GetResources()
+            commands.OpenCatalogCommand().GetResources()
+        self.assertEqual(iconRequests, ["Draft_Label", "list-add", "PartDesign_AdditiveBox", "Assembly_BillOfMaterials", "document-open"])
+        self.assertTrue(commands.LookupPartNumberCommand().GetResources()["Pixmap"].endswith("lookup.svg"))
+        target = self.document.addObject("App::Part", "IconPart")
+        sheet = self.createCatalogSheet(self.document)
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            browser = commands.CatalogDialog(target, catalog.readCatalog(sheet), spreadsheet=sheet)
+            for button in (browser.addButton, browser.copyButton, browser.changeButton, browser.deleteButton):
+                self.assertFalse(button.icon().isNull())
+                self.assertTrue(button.toolTip())
+            browser.reject()
+
+    def test_local_catalog_snapshot_is_used_without_external_source(self):
+        sourceDocument = FreeCAD.newDocument("LocalCatalogSource")
+        try:
+            sheet = self.createCatalogSheet(sourceDocument)
+            unused = dict(catalog.readCatalog(sheet)[0])
+            unused["PartNumber"] = "PRIVATE-UNUSED"
+            catalog.writeEntry(sheet, unused)
+            with TemporaryDirectory() as folderPath:
+                sourceDocument.saveAs(str(Path(folderPath) / "FullCatalog.FCStd"))
+                self.document.saveAs(str(Path(folderPath) / "SharedModel.FCStd"))
+                preferences.saveCatalogSelection(FreeCAD, sheet)
+                part = self.document.addObject("App::Part", "UsedPart")
+                model.assignPartNumber(part, "PN-001", 2)
+                catalog.loadCatalog(FreeCAD, self.document)
+                self.assertTrue(model.documentDependsOn(self.document, sourceDocument))
+                stored = catalog.storeLocalCatalog(FreeCAD, self.document)
+                self.assertEqual(stored.Name, "catalog")
+                self.assertEqual([entry["PartNumber"] for entry in catalog.readCatalog(stored)], ["PN-001"])
+                self.assertIs(model.getCatalogSpreadsheet(self.document), stored)
+                self.assertFalse(model.documentDependsOn(self.document, sourceDocument))
+                self.assertEqual(len(catalog.readCatalog(sheet)), 2)
+                modelFile = self.document.FileName
+                self.document.save()
+                FreeCAD.closeDocument(self.document.Name)
+                FreeCAD.closeDocument(sourceDocument.Name)
+                sourceDocument = None
+                sourceFile = Path(folderPath) / "FullCatalog.FCStd"
+                sourceFile.rename(sourceFile.with_suffix(".offline"))
+                self.document = FreeCAD.openDocument(modelFile)
+                with patch.object(FreeCAD, "openDocument", side_effect=AssertionError("External catalog must not open")):
+                    self.assertEqual(catalog.loadCatalog(FreeCAD, self.document)[0]["PartNumber"], "PN-001")
+        finally:
+            if sourceDocument is not None:
+                FreeCAD.closeDocument(self.document.Name)
+                self.document = FreeCAD.newDocument("CatalogBOMNativeSmoke")
+                FreeCAD.closeDocument(sourceDocument.Name)
+
+    def test_save_profile_without_generating_report(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        root = self.document.addObject("App::Part", "ProfileScope")
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            dialog = commands.BOMDialog(root)
+            self.assertEqual(dialog.profileCombo.currentText(), "Default")
+            self.assertEqual(dialog.reportCombo.currentText(), "Purchase List")
+            self.assertEqual(dialog.trimEdit.value(), 0)
+            self.assertFalse(dialog.includeAssemblies.isChecked())
+            dialog.profileCombo.setEditText("Shop trim")
+            dialog.reportCombo.setCurrentText("Cut Plan")
+            dialog.trimEdit.setValue(3)
+            dialog.saveProfileButton.click()
+            saved = preferences.getBOMProfiles(FreeCAD)["Shop trim"]
+            self.assertEqual(saved, {"reportType": "Cut Plan", "endTrim": 3, "includeAssemblies": False})
+            self.assertIsNone(dialog.report)
+            dialog.reject()
+
+    def test_local_snapshot_optional_redirection_and_source_switching(self):
+        sourceDocument = FreeCAD.newDocument("OptionalLocalSource")
+        try:
+            sourceSheet = self.createCatalogSheet(sourceDocument)
+            with TemporaryDirectory() as folderPath:
+                sourceDocument.saveAs(str(Path(folderPath) / "Source.FCStd"))
+                self.document.saveAs(str(Path(folderPath) / "Model.FCStd"))
+                preferences.saveCatalogSelection(FreeCAD, sourceSheet)
+                part = self.document.addObject("App::Part", "Used")
+                model.assignPartNumber(part, "PN-001", 1)
+                catalog.loadCatalog(FreeCAD, self.document)
+                local = catalog.storeLocalCatalog(FreeCAD, self.document, redirect=False)
+                self.assertIsNone(catalog.activeLocalCatalog(self.document))
+                self.assertIs(model.getCatalogSpreadsheet(self.document), sourceSheet)
+                self.assertTrue(model.documentDependsOn(self.document, sourceDocument))
+                catalog.selectCatalogSource(FreeCAD, self.document, True)
+                self.assertIs(catalog.activeLocalCatalog(self.document), local)
+                self.assertIs(model.getCatalogSpreadsheet(self.document), local)
+                self.assertFalse(model.documentDependsOn(self.document, sourceDocument))
+                catalog.selectCatalogSource(FreeCAD, self.document, False)
+                self.assertIsNone(catalog.activeLocalCatalog(self.document))
+                self.assertIs(model.getCatalogSpreadsheet(self.document), sourceSheet)
+                self.assertTrue(model.documentDependsOn(self.document, sourceDocument))
+        finally:
+            FreeCAD.closeDocument(self.document.Name)
+            self.document = FreeCAD.newDocument("CatalogBOMNativeSmoke")
+            FreeCAD.closeDocument(sourceDocument.Name)
+
+    def test_catalog_merge_preview_preserves_unrelated_rows_and_rejects_stale(self):
+        import Spreadsheet
+
+        source = self.createCatalogSheet(self.document, "MergeSource")
+        destination = self.document.addObject("Spreadsheet::Sheet", "MergeDestination")
+        for index, name in enumerate(catalog.COLUMNS, 1):
+            destination.set(catalog.columnAddress(index) + "1", name)
+        self.document.recompute()
+        original = dict(catalog.readCatalog(source)[0])
+        different = dict(original)
+        different["Description"] = "Local edited details"
+        catalog.writeEntry(destination, different)
+        extra = dict(original)
+        extra["PartNumber"] = "DESTINATION-ONLY"
+        catalog.writeEntry(destination, extra)
+        preview = catalog.catalogChanges(source, destination)
+        self.assertEqual(preview[0]["status"], "Changed")
+        self.assertIn("Description", preview[0]["fields"])
+        catalog.applyCatalogChanges(source, destination, preview)
+        self.assertEqual(catalog.findEntry(catalog.readCatalog(destination), "PN-001")["Description"], original["Description"])
+        self.assertEqual(len(catalog.readCatalog(destination)), 2)
+        preview = catalog.catalogChanges(source, destination)
+        changed = dict(original)
+        changed["Description"] = "Changed after preview"
+        catalog.writeEntry(destination, changed, "PN-001")
+        with self.assertRaisesRegex(ValueError, "after preview"):
+            catalog.applyCatalogChanges(source, destination, preview)
+        self.assertEqual(catalog.findEntry(catalog.readCatalog(destination), "PN-001")["Description"], "Changed after preview")
+
+    def test_local_checkbox_and_confirmed_transfer_preview(self):
+        import FreeCADGui
+        from PySide import QtWidgets, QtCore
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sourceDocument = FreeCAD.newDocument("CatalogTransferSource")
+        try:
+            globalSheet = self.createCatalogSheet(sourceDocument)
+            privateEntry = dict(catalog.readCatalog(globalSheet)[0])
+            privateEntry["PartNumber"] = "PRIVATE-UNUSED"
+            catalog.writeEntry(globalSheet, privateEntry)
+            with TemporaryDirectory() as folderPath:
+                sourceDocument.saveAs(str(Path(folderPath) / "Global.FCStd"))
+                self.document.saveAs(str(Path(folderPath) / "Model.FCStd"))
+                preferences.saveCatalogSelection(FreeCAD, globalSheet)
+                part = self.document.addObject("App::Part", "Used")
+                model.assignPartNumber(part, "PN-001", 1)
+                catalog.loadCatalog(FreeCAD, self.document)
+                with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+                    storeDialog = commands.StoreLocalCatalogDialog(self.document)
+                    storeDialog.redirectCheck.setChecked(False)
+                    storeDialog.store()
+                    self.assertEqual(storeDialog.result(), QtWidgets.QDialog.Accepted)
+                    local = catalog.localCatalog(self.document)
+                    self.assertFalse(local.UseLocalCatalog)
+                    self.assertIs(model.getCatalogSpreadsheet(self.document), globalSheet)
+                    entry = dict(catalog.readCatalog(globalSheet)[0])
+                    entry["Description"] = "Global revised"
+                    catalog.writeEntry(globalSheet, entry, "PN-001")
+                    preview = commands.CatalogTransferDialog(globalSheet, local, catalog.catalogChanges(globalSheet, local), "Import")
+                    self.assertEqual(preview.table.item(0, 0).checkState(), QtCore.Qt.Unchecked)
+                    preview.table.item(0, 0).setCheckState(QtCore.Qt.Checked)
+                    preview.table.item(1, 0).setCheckState(QtCore.Qt.Unchecked)
+                    with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.No) as question:
+                        preview.transfer()
+                        self.assertEqual(question.call_args.args[-1], QtWidgets.QMessageBox.No)
+                    self.assertNotEqual(catalog.readCatalog(local)[0]["Description"], "Global revised")
+                    with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Yes):
+                        preview.transfer()
+                    self.assertEqual(catalog.readCatalog(local)[0]["Description"], "Global revised")
+                    self.assertEqual(len(catalog.readCatalog(local)), 1)
+                    manager = commands.CatalogDialog(None, catalog.readCatalog(local), spreadsheet=local, catalogOnly=True, catalogDocument=self.document)
+                    manager.openCatalogView(True)
+                    self.assertIs(model.getCatalogSpreadsheet(self.document), globalSheet)
+                    manager.useCatalog(True)
+                    self.assertIs(model.getCatalogSpreadsheet(self.document), local)
+                    seen = []
+
+                    def inspectImport(dialog):
+                        seen.extend(change["PartNumber"] for change in dialog.changes)
+                        return QtWidgets.QDialog.Rejected
+
+                    with patch.object(commands.CatalogTransferDialog, "exec_", inspectImport):
+                        manager.transferCatalog(True)
+                    self.assertNotIn("PRIVATE-UNUSED", seen)
+                    edited = dict(catalog.readCatalog(local)[0])
+                    edited["Price"] = "12.50"
+                    catalog.writeEntry(local, edited, "PN-001")
+                    newEntry = dict(edited)
+                    newEntry["PartNumber"] = "LOCAL-NEW"
+                    catalog.writeEntry(local, newEntry)
+                    exportPreview = catalog.catalogChanges(local, globalSheet)
+                    catalog.applyCatalogChanges(local, globalSheet, exportPreview)
+                    exported = catalog.readCatalog(globalSheet)
+                    self.assertEqual(catalog.findEntry(exported, "PN-001")["Price"], "12.50")
+                    self.assertEqual(catalog.findEntry(exported, "LOCAL-NEW")["Price"], "12.50")
+                    self.assertEqual(len(exported), 3)
+                    manager.reject()
+                    catalog.selectCatalogSource(FreeCAD, self.document, False)
+                    localEntry = dict(catalog.findEntry(catalog.readCatalog(local), "PN-001"))
+                    localEntry["Description"] = "Local lookup details"
+                    catalog.writeEntry(local, localEntry, "PN-001")
+                    lookup = commands.LookupDialog(part, catalog.readCatalog(globalSheet), spreadsheet=globalSheet)
+
+                    def chooseLocal(browser):
+                        self.assertTrue(browser.catalogOnly)
+                        self.assertIs(browser.catalogDocument, self.document)
+                        browser.useCatalog(True)
+                        return QtWidgets.QDialog.Rejected
+
+                    with patch.object(commands.CatalogDialog, "exec_", chooseLocal):
+                        lookup.manageButton.click()
+                    self.assertIs(lookup.spreadsheet, local)
+                    self.assertEqual(lookup.valueLabels["Description"].text(), "Local lookup details")
+                    lookup.reject()
+        finally:
+            FreeCAD.closeDocument(self.document.Name)
+            self.document = FreeCAD.newDocument("CatalogBOMNativeSmoke")
+            FreeCAD.closeDocument(sourceDocument.Name)
+
+    def test_create_empty_catalog_from_settings_without_changing_preferences(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom.commands import SettingsDialog
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sourceDocument = None
+        try:
+            with TemporaryDirectory() as folderPath:
+                catalogFile = Path(folderPath) / "Empty.FCStd"
+                with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(
+                    QtWidgets.QFileDialog, "getSaveFileName", return_value=(str(catalogFile), "")
+                ):
+                    dialog = SettingsDialog(self.document)
+                    beforeDocuments = set(FreeCAD.listDocuments())
+                    with patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=("", "")):
+                        dialog.createButton.click()
+                    self.assertEqual(set(FreeCAD.listDocuments()), beforeDocuments)
+                    dialog.createButton.click()
+                    sourceDocument = FreeCAD.getDocument(dialog.documentCombo.currentData())
+                    spreadsheet = sourceDocument.getObject(dialog.sheetCombo.currentData())
+                    self.assertEqual([spreadsheet.get(catalog.columnAddress(index) + "1") for index in range(1, len(catalog.COLUMNS) + 1)], list(catalog.COLUMNS))
+                    self.assertEqual(catalog.readCatalog(spreadsheet, allowEmpty=True), [])
+                    self.assertTrue(catalogFile.is_file())
+                    self.assertEqual(preferences.getCatalogSelection(FreeCAD), ("", ""))
+                    self.assertIsNone(model.getSettings(self.document))
+                    self.assertEqual(FreeCAD.ActiveDocument.Name, self.document.Name)
+                    with self.assertRaisesRegex(ValueError, "already exists"):
+                        catalog.createCatalog(FreeCAD, str(catalogFile))
+                    dialog.reject()
+                    self.assertIn(sourceDocument.Name, FreeCAD.listDocuments())
+                reopenedName = sourceDocument.Name
+                FreeCAD.closeDocument(reopenedName)
+                sourceDocument = FreeCAD.openDocument(str(catalogFile))
+                self.assertEqual(catalog.readCatalog(sourceDocument.getObject("Catalog"), allowEmpty=True), [])
+        finally:
+            if sourceDocument is not None:
+                FreeCAD.closeDocument(sourceDocument.Name)
 
     def test_settings_selects_current_spreadsheet_and_migrates_path(self):
         import FreeCADGui
@@ -294,11 +892,162 @@ class NativeTests(unittest.TestCase):
         self.assertAlmostEqual(container.Width.Value, 285.75)
         self.assertAlmostEqual(container.Height.Value, 19.05)
 
+    def test_typed_catalog_migration_and_stock_units(self):
+        import Spreadsheet
+
+        sheet = self.document.addObject("Spreadsheet::Sheet", "LegacyCatalog")
+        rows = [catalog.BASE_COLUMNS, ["STUD-8", "Timber", "", "", "Stud", "2x4", "pcs"]]
+        for rowNumber, row in enumerate(rows, 1):
+            for columnNumber, value in enumerate(row, 1):
+                sheet.set(catalog.columnAddress(columnNumber) + str(rowNumber), value)
+        self.document.recompute()
+        catalog.migrateCatalog(sheet)
+        entry = catalog.readCatalog(sheet)[0]
+        self.assertEqual(entry["Type"], "Part")
+        self.assertEqual(entry["Category"], "Timber")
+        entry.update(Type="Stock", Category="Timber/Softwood/Studs", stockLength="8 ft", stockWidth="38.1 mm", stockHeight="88.9 mm", toolingTakeoff="3 mm")
+        catalog.writeEntry(sheet, entry, "STUD-8")
+        self.assertAlmostEqual(catalog.lengthValue(FreeCAD, catalog.readCatalog(sheet)[0]["stockLength"]), 2438.4)
+        with self.assertRaises(ValueError):
+            catalog.lengthValue(FreeCAD, "2 kg")
+
+    def test_stock_purchase_and_cut_reports_use_occurrences_only(self):
+        import Assembly
+
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(PartNumber="STOCK-100", Type="Stock", Unit="pcs", Category="Timber/Studs", stockLength="100 mm", stockWidth="20 mm", stockHeight="3 mm", toolingTakeoff="3 mm")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        root = self.document.addObject("Assembly::AssemblyObject", "Product")
+        parts = []
+        for index, length in enumerate((30, 60, 35)):
+            part = self.document.addObject("App::Part", f"CutPart{index}")
+            root.addObject(part)
+            model.assignPartNumber(part, "STOCK-100", 1)
+            for name, value in (("Length", length), ("Width", 20), ("Height", 3)):
+                part.addProperty("App::PropertyLength", name, "Catalog BOM")
+                setattr(part, name, value)
+            parts.append(part)
+        before = [tuple(part.PropertiesList) for part in parts]
+        result = bom.calculate(FreeCAD, catalog.readCatalog(sheet), bom.collectDemand(root))
+        self.assertEqual(result["purchase"], [("STOCK-100", "Stock", "pcs", 2)])
+        self.assertEqual([cut[1] for cut in result["cuts"]], [1, 2, 1])
+        report = bom.generateReport(FreeCAD, root, "Cut Plan")
+        self.assertEqual(report.ScopeName, root.Name)
+        self.assertEqual(report.SolverVersion, bom.SOLVER_VERSION)
+        self.assertEqual(str(report.get("B2")), "1")
+        bom.generateReport(FreeCAD, root, "Purchase", report=report)
+        self.assertEqual(str(report.get("D2")), "2")
+        self.assertEqual([tuple(part.PropertiesList) for part in parts], before)
+        instance = self.document.addObject("App::Link", "RepeatedPart")
+        instance.setLink(parts[0])
+        root.addObject(instance)
+        self.assertEqual(len(bom.collectDemand(root)), 4)
+        parts[0].Width = 10
+        result = bom.calculate(FreeCAD, catalog.readCatalog(sheet), bom.collectDemand(root))
+        self.assertEqual(result["issues"], [])
+        self.assertTrue(any(cut[6] == 10 for cut in result["cuts"]))
+
+    def test_stock_tabs_categories_and_report_profiles(self):
+        import Assembly
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Category="Timber/Softwood/Studs", stockLength="8 ft", stockWidth="38.1 mm", stockHeight="88.9 mm", toolingTakeoff="3 mm")
+        catalog.writeEntry(sheet, entry, "PN-001")
+        standard = dict(entry)
+        standard.update(PartNumber="BOLT", Type="Standard", Category="Hardware/Bolts")
+        catalog.writeEntry(sheet, standard)
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        part = self.document.addObject("App::Part", "FinishedPart")
+        model.assignPartNumber(part, "PN-001", 1)
+        for name, value in (("Length", 600), ("Width", 38.1), ("Height", 88.9)):
+            part.addProperty("App::PropertyLength", name)
+            setattr(part, name, value)
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            browser = commands.CatalogDialog(part, catalog.readCatalog(sheet), spreadsheet=sheet)
+            self.assertEqual([browser.typeTabs.tabText(index) for index in range(3)], list(catalog.CATALOG_TYPES))
+            self.assertEqual(browser.typeTabs.currentIndex(), 2)
+            self.assertEqual(browser.proxyModel.rowCount(), 1)
+            browser.categoryCombo.setCurrentIndex(browser.categoryCombo.findData("Timber"))
+            self.assertEqual(browser.proxyModel.rowCount(), 1)
+            browser.typeTabs.setCurrentIndex(1)
+            self.assertEqual(browser.proxyModel.rowCount(), 0)
+            browser.categoryCombo.setCurrentIndex(0)
+            self.assertEqual(browser.proxyModel.rowCount(), 1)
+            editor = commands.CatalogEntryDialog(sheet, entry)
+            self.assertTrue(editor.fieldEditors["stockLength"].isEnabled())
+            editor.fieldEditors["Type"].setCurrentText("Standard")
+            self.assertFalse(editor.fieldEditors["stockLength"].isEnabled())
+            editor.reject()
+            browser.reject()
+            dialog = commands.BOMDialog(part)
+            dialog.profileCombo.setEditText("Workshop")
+            dialog.reportCombo.setCurrentText("Purchase List")
+            dialog.trimEdit.setValue(2)
+            dialog.generate()
+            self.assertEqual(dialog.result(), QtWidgets.QDialog.Accepted)
+            self.assertEqual(preferences.getBOMProfiles(FreeCAD)["Workshop"]["endTrim"], 2)
+            secondDialog = commands.BOMDialog(part, dialog.report)
+            self.assertEqual(secondDialog.trimEdit.value(), 2)
+            secondDialog.reportCombo.setCurrentText("Parts List")
+            secondDialog.generate()
+            self.assertEqual(secondDialog.report.ReportType, "Parts List")
+
+    def test_stock_length_unit_defaults_and_purchase_piece_counts(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sheet = self.createCatalogSheet(self.document)
+        entry = catalog.readCatalog(sheet)[0]
+        entry.update(Type="Stock", Unit="ft", stockLength="8", stockWidth="1.5 in", stockHeight="3.5 in", toolingTakeoff="0.125 in", Price="1.25")
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            editor = commands.CatalogEntryDialog(sheet, entry)
+            editor.save()
+            self.assertEqual(editor.result(), QtWidgets.QDialog.Accepted)
+        spec = catalog.stockDimensions(FreeCAD, entry)
+        self.assertAlmostEqual(spec["stockLength"], 2438.4)
+        self.assertAlmostEqual(spec["stockWidth"], 38.1)
+        demands = [{"PartNumber": "PN-001", "quantity": 1, "material": False, "Unit": "", "path": "Part1", "Length": 2000, "Width": 38.1, "Height": 88.9},
+                   {"PartNumber": "PN-001", "quantity": 1, "material": False, "Unit": "", "path": "Part2", "Length": 2000, "Width": 38.1, "Height": 88.9}]
+        result = bom.calculate(FreeCAD, [entry], demands)
+        self.assertEqual(result["stockPieces"]["PN-001"], 2)
+        self.assertAlmostEqual(result["purchase"][0][3], 16)
+        self.assertEqual(result["issues"], [])
+        import Assembly
+
+        model.saveCatalogSpreadsheet(self.document, sheet)
+        root = self.document.addObject("Assembly::AssemblyObject", "StockUnitAssembly")
+        for index in range(2):
+            part = self.document.addObject("App::Part", f"StockUnitPart{index}")
+            root.addObject(part)
+            model.assignPartNumber(part, "PN-001", 1)
+            for name, value in (("Length", 2000), ("Width", 38.1), ("Height", 88.9)):
+                part.addProperty("App::PropertyLength", name)
+                setattr(part, name, value)
+        report = bom.generateReport(FreeCAD, root)
+        self.assertEqual(str(report.get("C2")), "ft")
+        self.assertEqual(str(report.get("D2")), "16")
+        self.assertEqual(str(report.get("E2")), "2")
+        self.assertEqual(str(report.get("M2")), "1.25")
+        self.assertEqual(str(report.get("N2")), "20")
+        for unit, scale in (("in", 25.4), ("ft", 304.8), ("m", 1000)):
+            self.assertAlmostEqual(catalog.stockUnitScale(FreeCAD, unit), scale)
+        with self.assertRaises(ValueError):
+            catalog.stockUnitScale(FreeCAD, "kg")
+
     def test_catalog_entry_add_change_delete_and_undo(self):
         sheet = self.createCatalogSheet(self.document)
         self.document.UndoMode = 1
         newEntry = {columnName: "" for columnName in catalog.COLUMNS}
-        newEntry.update(PartNumber="00123", Type="Panel", Description="=2+3", Unit="ea")
+        newEntry.update(PartNumber="00123", Type="Part", Category="Panels", Description="=2+3", Unit="ea")
         catalog.writeEntry(sheet, newEntry)
         entries = catalog.readCatalog(sheet)
         self.assertEqual(entries[1]["PartNumber"], "00123")
@@ -338,7 +1087,7 @@ class NativeTests(unittest.TestCase):
         def addEditor(editorDialog):
             self.assertEqual(tuple(editorDialog.fieldEditors), catalog.COLUMNS)
             editorDialog.fieldEditors["PartNumber"].setText("NEW-001")
-            editorDialog.fieldEditors["Type"].setText("Panel")
+            editorDialog.fieldEditors["Type"].setCurrentText("Part")
             editorDialog.fieldEditors["Description"].setPlainText("New panel")
             editorDialog.fieldEditors["Unit"].setText("ea")
             editorDialog.save()
@@ -404,7 +1153,7 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(dialog.fieldEditors["PartNumber"].text(), "COPY-001")
             for columnName in catalog.COLUMNS[1:]:
                 editor = dialog.fieldEditors[columnName]
-                value = editor.toPlainText() if isinstance(editor, QtWidgets.QPlainTextEdit) else editor.text()
+                value = editor.currentText() if isinstance(editor, QtWidgets.QComboBox) else editor.toPlainText() if isinstance(editor, QtWidgets.QPlainTextEdit) else editor.text()
                 self.assertEqual(value, originalEntry[columnName])
             dialog.fieldEditors["Model"].setText("Copy model")
             dialog.save()
@@ -489,6 +1238,54 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(target.PartNumber, "PN-001")
             lookup.reject()
 
+    def test_material_line_picker_count_consumables_and_bom(self):
+        import Assembly
+        import Part
+        import FreeCADGui
+        from PySide import QtWidgets
+        from catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        assembly = self.document.addObject("Assembly::AssemblyObject", "Product")
+        board = self.document.addObject("App::Part", "Board")
+        boardShape = self.document.addObject("Part::Box", "BoardShape")
+        board.addObject(boardShape)
+        assembly.addObject(board)
+        entries = [
+            {"PartNumber": "BOLT-01", "Type": "Bolt", "Make": "", "Model": "", "Description": "Bolts", "NominalDimensions": "", "Unit": "pcs"},
+            {"PartNumber": "GLUE-01", "Type": "Glue", "Make": "", "Model": "", "Description": "Glue", "NominalDimensions": "", "Unit": "oz"},
+        ]
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            for rowIndex, quantity in ((0, 10), (1, 5.25)):
+                picker = commands.CatalogDialog(assembly, entries, materialAssembly=assembly)
+                picker.table.selectRow(rowIndex)
+                self.assertTrue(picker.quantityEdit.isEnabled())
+                picker.quantityEdit.setValue(quantity)
+                picker.applyButton.click()
+                self.assertEqual(picker.result(), QtWidgets.QDialog.Accepted)
+        materialLines = [child for child in assembly.Group if "MaterialLine" in child.PropertiesList]
+        self.assertEqual(len(materialLines), 2)
+        self.assertEqual([(line.PartNumber, line.PartQuantity, line.Unit) for line in materialLines], [("BOLT-01", 10, "pcs"), ("GLUE-01", 5.25, "oz")])
+        self.assertNotIn("PartNumber", assembly.PropertiesList)
+        self.assertTrue(all(not line.Group for line in materialLines))
+        bom = self.document.addObject("Assembly::BomObject", "MaterialBOM")
+        bom.columnsNames = ["Name", ".PartNumber", ".PartQuantity", ".Unit", "Quantity"]
+        bom.detailSubAssemblies = True
+        bom.detailParts = False
+        self.document.recompute()
+        rows = sorted({int(address[1:]) for address in bom.getNonEmptyCells() if address.startswith("A") and address[1:].isdigit() and int(address[1:]) > 1})
+        materialRows = [row for row in rows if str(bom.get(f"B{row}")) in ("BOLT-01", "GLUE-01")]
+        self.assertEqual(len(materialRows), 2)
+        model.assignPartNumber(materialLines[0], "BOLT-01", 12, "pcs")
+        self.assertEqual(materialLines[0].PartQuantity, 12)
+        with self.assertRaises(ValueError):
+            model.assignPartNumber(materialLines[0], "BOLT-01", 12.5, "pcs")
+        self.assertEqual(materialLines[0].PartQuantity, 12)
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            canceledPicker = commands.CatalogDialog(assembly, entries, materialAssembly=assembly)
+            canceledPicker.reject()
+        self.assertEqual(len([child for child in assembly.Group if "MaterialLine" in child.PropertiesList]), 2)
+
     def test_native_catalog_load_settings_and_assignment(self):
         import Spreadsheet
 
@@ -516,7 +1313,7 @@ class NativeTests(unittest.TestCase):
                 model.assignPartNumber(target, entries[0]["PartNumber"], 9)
                 model.assignPartNumber(target, "PN-002", 9)
                 self.assertEqual(target.PartNumber, "PN-002")
-                self.assertEqual(target.PartQuantity, 1)
+                self.assertEqual(target.PartQuantity, 9)
                 self.document.save()
         finally:
             if catalogDocument is not None:
@@ -535,15 +1332,16 @@ class NativeTests(unittest.TestCase):
             settingsDialog = SettingsDialog(self.document)
             settingsDialog.reject()
             self.assertIsNone(model.getSettings(self.document))
-            for isAssembly in (False, True):
-                with self.subTest(isAssembly=isAssembly):
-                    target = self.document.addObject("App::Part", "Assembly" if isAssembly else "Part")
-                    if isAssembly:
-                        target.Type = "Assembly"
+            for isMaterial in (False, True):
+                with self.subTest(isMaterial=isMaterial):
+                    target = self.document.addObject("App::Part", "Material" if isMaterial else "Part")
+                    if isMaterial:
+                        target.addProperty("App::PropertyBool", "MaterialLine", "Catalog BOM")
+                        target.MaterialLine = True
                     dialog = CatalogDialog(target, entries)
                     dialog.show()
                     qtApplication.processEvents()
-                    self.assertEqual(dialog.quantityEdit.isEnabled(), isAssembly)
+                    self.assertTrue(dialog.quantityEdit.isEnabled())
                     dialog.proxyModel.setSearch("not-present")
                     self.assertEqual(dialog.proxyModel.rowCount(), 0)
                     dialog.proxyModel.setSearch("m6")
@@ -561,7 +1359,7 @@ class NativeTests(unittest.TestCase):
                     self.assertTrue(dialog.applyButton.isEnabled())
                     dialog.applyButton.click()
                     self.assertEqual(target.PartNumber, "PN-001")
-                    self.assertEqual(target.PartQuantity, 5 if isAssembly else 1)
+                    self.assertEqual(target.PartQuantity, 5)
                     self.assertEqual(dialog.result(), QtWidgets.QDialog.Accepted)
 
     def test_lookup_details_edit_apply_and_cancel(self):
@@ -627,7 +1425,8 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(commands.registerCommands(), commands.COMMAND_NAMES)
             self.assertEqual([call.args[0] for call in commandRegistrar.call_args_list], commands.COMMAND_NAMES)
             self.assertEqual(commandRegistrar.call_args_list[2].args[1].GetResources()["MenuText"], "Lookup PartNumber")
-            self.assertEqual(commandRegistrar.call_args_list[3].args[1].GetResources()["MenuText"], "Load Dimensions")
+            self.assertEqual(commandRegistrar.call_args_list[3].args[1].GetResources()["MenuText"], "Add Material Line")
+            self.assertEqual(commandRegistrar.call_args_list[4].args[1].GetResources()["MenuText"], "Place Stock")
 
     def test_native_link_assignment_is_instance_local(self):
         sourceObject = self.document.addObject("App::Part", "Source")
