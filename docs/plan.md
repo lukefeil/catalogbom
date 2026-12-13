@@ -82,7 +82,7 @@ bundled runtime.
 
 ## External Blockers
 
-- Follow-up packaging/localization commit `19d5038` is local; public `main` remains at `bfcf5d5`.
+- Local `main` is `217e256` with packaging/localization follow-ups `5b8d9bb`, `e0efe87`, and `19d5038`; public `main` remains at `bfcf5d5`.
 - GitHub rejected the workflow update because the active token lacks `workflow` scope. The token refresh was not authorized in-browser.
 - Ruff and Bandit have not been run locally; the machine has no isolated package runner. CI results require the workflow commit to be pushed.
 - The bundled Qt source catalog has no compiled non-English locale. GUI startup and workbench activation have not been verified in the interactive FreeCAD GUI.
