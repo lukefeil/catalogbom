@@ -395,6 +395,26 @@ class NativeTests(unittest.TestCase):
                 self.assertTrue(button.toolTip())
             browser.reject()
 
+    def test_translated_choice_labels_keep_stable_values(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from freecad.catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sheet = self.createCatalogSheet(self.document)
+        root = self.document.addObject("App::Part", "TranslatedRoot")
+        with patch.object(commands, "translate", side_effect=lambda sourceText: f"translated:{sourceText}"), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+            entryDialog = commands.CatalogEntryDialog(sheet, defaultType="Stock")
+            typeEditor = entryDialog.fieldEditors["Type"]
+            self.assertEqual(typeEditor.currentText(), "translated:Stock")
+            self.assertEqual(typeEditor.currentData(), "Stock")
+            self.assertTrue(entryDialog.fieldEditors["stockLength"].isEnabled())
+            reportDialog = commands.BOMDialog(root)
+            self.assertEqual(reportDialog.reportCombo.currentText(), "translated:Purchase List")
+            self.assertEqual(reportDialog.reportCombo.currentData(), "Purchase List")
+            entryDialog.reject()
+            reportDialog.reject()
+
     def test_local_catalog_snapshot_is_used_without_external_source(self):
         sourceDocument = FreeCAD.newDocument("LocalCatalogSource")
         try:

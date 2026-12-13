@@ -57,12 +57,14 @@ freecad/
 	|-- __init__.py             # Implementation package and version
 	|-- init_gui.py             # GUI workbench registration entry point
 	|-- workbench.py            # GUI workbench class
+	|-- i18n.py                 # Qt translation context
 	|-- commands.py              # Toolbar commands and Qt dialogs
 	|-- model.py                 # Document settings and property assignment
 	|-- preferences.py           # User-wide FreeCAD workbench preference
 	|-- dimensions.py            # Live nested-Body measurements on part containers
 	`-- catalog.py               # Spreadsheet catalog reader
 Resources/                       # Shared package icons
+translations/                    # Qt Linguist source catalog and locale guidance
 tests/                           # Startup, catalog/model, and native smoke checks
 package.xml                      # FreeCAD Addon Manager metadata
 .github/workflows/tests.yml      # GitHub Actions checks

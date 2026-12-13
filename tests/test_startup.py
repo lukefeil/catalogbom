@@ -26,16 +26,19 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(namespace["__version__"], catalogbom.__version__)
 
     def test_gui_registers_an_activatable_python_workbench(self):
+        freecad = ModuleType("FreeCAD")
+        freecad.Qt = type("Qt", (), {"translate": staticmethod(lambda context, sourceText: sourceText)})
         gui = ModuleType("FreeCADGui")
         registered = []
         gui.Workbench = type("Workbench", (), {"appendToolbar": Mock(), "appendMenu": Mock()})
         gui.addWorkbench = registered.append
         gui.addIconPath = Mock()
+        gui.addLanguagePath = Mock()
         commands = ModuleType("freecad.catalogbom.commands")
         commandNames = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
         commands.registerCommands = Mock(return_value=commandNames)
 
-        with patch.dict(sys.modules, {"FreeCADGui": gui, "freecad.catalogbom.commands": commands}):
+        with patch.dict(sys.modules, {"FreeCAD": freecad, "FreeCADGui": gui, "freecad.catalogbom.commands": commands}):
             sys.modules.pop("freecad.catalogbom.workbench", None)
             sys.modules.pop("freecad.catalogbom.init_gui", None)
             importlib.import_module("freecad.catalogbom.init_gui")
@@ -46,6 +49,7 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(workbench.GetClassName(), "Gui::PythonWorkbench")
             self.assertTrue((ROOT / "Resources" / "icons" / workbench.Icon).is_file())
             gui.addIconPath.assert_called_with(str(ROOT / "Resources" / "icons"))
+            gui.addLanguagePath.assert_called_with(str(ROOT / "translations"))
             self.assertIsNone(workbench.Initialize())
             workbench.appendToolbar.assert_called_with("Catalog BOM", commandNames)
             workbench.appendMenu.assert_called_with("Catalog BOM", commandNames)

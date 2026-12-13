@@ -2,10 +2,12 @@
 
 import FreeCADGui
 
+from .i18n import translate
+
 
 class CatalogBOMWorkbench(FreeCADGui.Workbench):
-    MenuText = "Catalog BOM"
-    ToolTip = "Catalog and bill of materials workbench"
+    MenuText = translate("Catalog BOM")
+    ToolTip = translate("Catalog and bill of materials workbench")
     Icon = "catalogbom.svg"
 
     def Initialize(self):
@@ -13,8 +15,9 @@ class CatalogBOMWorkbench(FreeCADGui.Workbench):
         from .commands import registerCommands
 
         commandNames = registerCommands()
-        self.appendToolbar("Catalog BOM", commandNames)
-        self.appendMenu("Catalog BOM", commandNames)
+        toolbarName = translate("Catalog BOM")
+        self.appendToolbar(toolbarName, commandNames)
+        self.appendMenu(toolbarName, commandNames)
 
     def GetClassName(self):
         return "Gui::PythonWorkbench"

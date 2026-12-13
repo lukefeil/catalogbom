@@ -27,3 +27,6 @@ The native command above is specific to the supported Snap layout; use the bundl
 - Add focused tests for implementation and user-visible behavior changes.
 - Update `docs/architecture.md` and `wiki/User-Guide.md` when behavior or module responsibilities change.
 - Check package metadata and documentation links before a release.
+- Route new user-visible GUI strings through `freecad.catalogbom.i18n.translate`.
+	Refresh `translations/CatalogBOM.ts` with the Qt Linguist workflow documented
+	in `translations/README.md` when adding or changing source strings.

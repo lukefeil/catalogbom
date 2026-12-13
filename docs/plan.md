@@ -29,13 +29,13 @@ bundled runtime.
 
 ### 2. UI Metadata, Localization, And Qt API
 
-- [ ] Add a translation helper and translate user-visible command, workbench, dialog, and message-box text.
-- [ ] Add the GUI language search path and a `translations/` catalog with source strings.
+- [x] Add a translation helper and translate user-visible command, workbench, dialog, and message-box text.
+- [x] Add the GUI language search path and a `translations/` catalog with source strings.
 - [x] Add `CmdType=AlterDoc` to document-mutating commands; mark non-mutating commands appropriately.
 - [x] Register the bundled icon directory; remove dependence on core icon resource names and use bundled icons.
 - [x] Replace deprecated dialog `exec_()` calls with `exec()` and update Qt test doubles.
-- [ ] Test command metadata, dialogs, translations' source catalog, and native Qt behavior.
-- [ ] Commit and push this tested slice.
+- [x] Test command metadata, dialogs, translations' source catalog, and native Qt behavior.
+- [x] Commit and push this tested slice.
 
 ### 3. Catalog Loading And Undo Boundaries
 

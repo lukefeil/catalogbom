@@ -481,6 +481,7 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 | `freecad/catalogbom/__init__.py` | GUI-independent `freecad.catalogbom` namespace package and version (`0.1.0`). |
 | `freecad/catalogbom/init_gui.py` | Addon Manager GUI entry point; registers the workbench. |
 | `freecad/catalogbom/workbench.py` | GUI workbench class, icon path, and activation hook. |
+| `freecad/catalogbom/i18n.py` | Qt translation context for GUI source strings. |
 | `freecad/catalogbom/commands.py` | Toolbar handlers, Settings dialog, shared picker, lookup detail dialog. |
 | `freecad/catalogbom/model.py` | Internal native dependencies, dependency checks, target classification, transactional writes. |
 | `freecad/catalogbom/preferences.py` | Standard FreeCAD user-wide workbench catalog preference. |
@@ -493,6 +494,7 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 | `Resources/icons/settings.svg` | Settings toolbar icon. |
 | `Resources/icons/lookup.svg` | Lookup PartNumber toolbar icon. |
 | `Resources/icons/dimensions.svg` | Project fallback for the native Place Stock icon. |
+| `translations/CatalogBOM.ts` | Qt Linguist source template; translated `.qm` locales are not bundled. |
 | `tests/test_startup.py` | Standard-library startup regression tests. |
 | `tests/test_catalog.py` | Catalog and model regressions with simulated APIs. |
 | `tests/test_dimensions.py` | Dimension source, property, and transaction regressions. |
@@ -518,6 +520,12 @@ module's location, not the working directory.
 `Initialize()` imports the GUI commands, registers them, and attaches the Catalog
 BOM toolbar and menu. Command and Qt code is not loaded by the GUI registration
 hook at startup. No additional command framework is needed.
+
+GUI strings use the `CatalogBOM` Qt translation context. `init_gui.py` registers
+the package icon and language search paths before loading the workbench. The
+Qt Linguist template is maintained in `translations/CatalogBOM.ts`; a compiled
+locale must be supplied as a matching `.qm` file. No non-English translation is
+currently included.
 
 ## Package Import Boundary
 

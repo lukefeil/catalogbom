@@ -27,6 +27,8 @@ to a selected part or assembly. The catalog browser can add, edit, and delete
 catalog rows. It generates Manufacturing, Purchase, and Cut Plan spreadsheet reports.
 Settings can create a new header-only catalog file.
 No additional Python packages are required.
+The interface currently ships in English; GUI strings use a Qt translation
+context, but no non-English compiled translation is included yet.
 
 Toolbar symbols distinguish the actions: a tag assigns PartNumber, a magnifying
 glass looks it up, a green plus adds a material line, a box places stock, a table
