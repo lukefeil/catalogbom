@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import importlib
 import unittest
 from unittest.mock import patch
 
@@ -32,8 +33,7 @@ class NativeTests(unittest.TestCase):
         FreeCAD.closeDocument(self.document.Name)
 
     def createCatalogSheet(self, document, name="Data"):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         sheet = document.addObject("Spreadsheet::Sheet", name)
         sheet.Label = "A freely named catalog"
         rows = [catalog.COLUMNS, ["PN-001", "Part", "Acme", "Model X", "A part", "M6", "ea"]]
@@ -44,8 +44,7 @@ class NativeTests(unittest.TestCase):
         return sheet
 
     def test_decimal_quantities_and_report_time_measurement(self):
-        import PartDesign
-
+        importlib.import_module("PartDesign")
         part = self.document.addObject("App::Part", "StockPart")
         body = self.document.addObject("PartDesign::Body", "StockBody")
         part.addObject(body)
@@ -92,7 +91,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entry = {name: "" for name in catalog.COLUMNS}
         entry.update(PartNumber="Panel", Type="Stock", Unit="mm", stockLength="2400", stockWidth="1200", stockHeight="18", stockRadius="0")
 
@@ -117,8 +116,7 @@ class NativeTests(unittest.TestCase):
         self.assertNotIn("Width", part.PropertiesList)
 
     def test_geometry_only_parts_and_grouped_purchase_cutoffs(self):
-        import Assembly
-
+        importlib.import_module("Assembly")
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(Type="Stock", Unit="mm", stockLength="1000", stockWidth="500", stockHeight="18", toolingTakeoff="2", stockRadius="0")
@@ -168,7 +166,7 @@ class NativeTests(unittest.TestCase):
         from unittest.mock import Mock
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(Type="Stock", Unit="mm", stockLength="1000", stockWidth="100", stockHeight="18", toolingTakeoff="2", stockRadius="0")
@@ -200,12 +198,12 @@ class NativeTests(unittest.TestCase):
         self.assertAlmostEqual(dimensions.measureStock(part)["Length"], 400)
 
     def test_package_entry_and_purchase_report(self):
-        import Assembly
+        importlib.import_module("Assembly")
         import FreeCADGui
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(Type="Standard", Unit="pcs", packageSize="10", Price="4.99")
@@ -239,7 +237,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.document.UndoMode = 1
         parts = [self.document.addObject("App::Part", name) for name in ("FirstPart", "SecondPart")]
         model.assignPartNumber(parts[0], "OLD-A", 2)
@@ -274,7 +272,7 @@ class NativeTests(unittest.TestCase):
         from unittest.mock import Mock
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.document.UndoMode = 1
         sheet = self.createCatalogSheet(self.document)
         model.saveCatalogSpreadsheet(self.document, sheet)
@@ -325,7 +323,7 @@ class NativeTests(unittest.TestCase):
         from unittest.mock import Mock
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = None
         try:
             with TemporaryDirectory() as folderPath:
@@ -371,7 +369,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         modifyingCommands = (
             commands.AddPartNumberCommand,
             commands.AddMaterialLineCommand,
@@ -419,7 +417,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         root = self.document.addObject("App::Part", "TranslatedRoot")
         with patch.object(commands, "translate", side_effect=lambda sourceText: f"translated:{sourceText}"), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
@@ -476,7 +474,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         root = self.document.addObject("App::Part", "ProfileScope")
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             dialog = commands.BOMDialog(root)
@@ -560,8 +558,7 @@ class NativeTests(unittest.TestCase):
             FreeCAD.closeDocument(sourceDocument.Name)
 
     def test_catalog_merge_preview_preserves_unrelated_rows_and_rejects_stale(self):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         source = self.createCatalogSheet(self.document, "MergeSource")
         destination = self.document.addObject("Spreadsheet::Sheet", "MergeDestination")
         for index, name in enumerate(catalog.COLUMNS, 1):
@@ -593,7 +590,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets, QtCore
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogTransferSource")
         try:
             globalSheet = self.createCatalogSheet(sourceDocument)
@@ -684,7 +681,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom.commands import SettingsDialog
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = None
         try:
             with TemporaryDirectory() as folderPath:
@@ -723,7 +720,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom.commands import SettingsDialog
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         temporaryFolder = TemporaryDirectory()
         self.addCleanup(temporaryFolder.cleanup)
         self.document.saveAs(str(Path(temporaryFolder.name) / "model.FCStd"))
@@ -750,7 +747,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom.commands import SettingsDialog
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogBOMGlobalSource")
         secondModel = None
         try:
@@ -784,7 +781,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom.commands import SettingsDialog
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogBOMBrowseSource")
         try:
             self.createCatalogSheet(sourceDocument)
@@ -844,8 +841,7 @@ class NativeTests(unittest.TestCase):
             FreeCAD.closeDocument(sourceDocument.Name)
 
     def test_spreadsheet_reference_persists_and_survives_rename(self):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         sourceDocument = FreeCAD.newDocument("CatalogBOMReferenceSource")
         try:
             sheet = sourceDocument.addObject("Spreadsheet::Sheet", "Data")
@@ -877,15 +873,13 @@ class NativeTests(unittest.TestCase):
                 FreeCAD.closeDocument(sourceDocument.Name)
 
     def test_spreadsheet_reference_in_current_unsaved_document(self):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         sheet = self.document.addObject("Spreadsheet::Sheet", "LocalData")
         model.saveCatalogSpreadsheet(self.document, sheet)
         self.assertIs(model.getCatalogSpreadsheet(self.document), sheet)
 
     def test_live_dimensions_follow_body_not_outer_part_rotation(self):
-        import PartDesign
-
+        importlib.import_module("PartDesign")
         container = self.document.addObject("App::Part", "StockPart")
         innerContainer = self.document.addObject("App::Part", "InnerPart")
         container.addObject(innerContainer)
@@ -917,8 +911,7 @@ class NativeTests(unittest.TestCase):
         instance.Placement = FreeCAD.Placement(FreeCAD.Vector(80, 90, 100), FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), 63))
         self.assertIs(dimensions.loadDimensions(instance), container)
         self.assertEqual(tuple(getattr(container, name).Value for name, axis in dimensions.DIMENSION_AXES), (125, 25, 3))
-        import Assembly
-
+        importlib.import_module("Assembly")
         bomObject = self.document.addObject("Assembly::BomObject", "DimensionBOM")
         bomObject.columnsNames = ["Name", ".Length", ".Width", ".Height"]
         self.document.recompute()
@@ -932,8 +925,7 @@ class NativeTests(unittest.TestCase):
             self.assertAlmostEqual(exportedValue, formattedValue)
 
     def test_dimensions_ignore_body_placement_and_migrate_old_bindings(self):
-        import PartDesign
-
+        importlib.import_module("PartDesign")
         container = self.document.addObject("App::Part", "Shelf")
         body = self.document.addObject("PartDesign::Body", "ShelfBody")
         container.addObject(body)
@@ -972,8 +964,7 @@ class NativeTests(unittest.TestCase):
         self.assertAlmostEqual(container.Height.Value, 19.05)
 
     def test_typed_catalog_migration_and_stock_units(self):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         sheet = self.document.addObject("Spreadsheet::Sheet", "LegacyCatalog")
         rows = [catalog.BASE_COLUMNS, ["STUD-8", "Timber", "", "", "Stud", "2x4", "pcs"]]
         for rowNumber, row in enumerate(rows, 1):
@@ -991,8 +982,7 @@ class NativeTests(unittest.TestCase):
             catalog.lengthValue(FreeCAD, "2 kg")
 
     def test_stock_purchase_and_cut_reports_use_occurrences_only(self):
-        import Assembly
-
+        importlib.import_module("Assembly")
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(PartNumber="STOCK-100", Type="Stock", Unit="pcs", Category="Timber/Studs", stockLength="100 mm", stockWidth="20 mm", stockHeight="3 mm", toolingTakeoff="3 mm")
@@ -1029,12 +1019,12 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(any(cut[6] == 10 for cut in result["cuts"]))
 
     def test_stock_tabs_categories_and_report_profiles(self):
-        import Assembly
+        importlib.import_module("Assembly")
         import FreeCADGui
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(Type="Stock", Category="Timber/Softwood/Studs", stockLength="8 ft", stockWidth="38.1 mm", stockHeight="88.9 mm", toolingTakeoff="3 mm")
@@ -1083,7 +1073,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         entry = catalog.readCatalog(sheet)[0]
         entry.update(Type="Stock", Unit="ft", stockLength="8", stockWidth="1.5 in", stockHeight="3.5 in", toolingTakeoff="0.125 in", Price="1.25")
@@ -1100,8 +1090,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(result["stockPieces"]["PN-001"], 2)
         self.assertAlmostEqual(result["purchase"][0][3], 16)
         self.assertEqual(result["issues"], [])
-        import Assembly
-
+        importlib.import_module("Assembly")
         model.saveCatalogSpreadsheet(self.document, sheet)
         root = self.document.addObject("Assembly::AssemblyObject", "StockUnitAssembly")
         for index in range(2):
@@ -1158,7 +1147,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         target = self.document.addObject("App::Part", "Part")
         model.assignPartNumber(target, "PN-001", 1)
@@ -1181,7 +1170,7 @@ class NativeTests(unittest.TestCase):
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             browser = commands.CatalogDialog(target, catalog.readCatalog(sheet), spreadsheet=sheet)
             browser.show()
-            qtApplication.processEvents()
+            self.qtApplication.processEvents()
             self.assertTrue(browser.addButton.isEnabled())
             with patch.object(commands.CatalogEntryDialog, "exec", addEditor):
                 browser.addButton.click()
@@ -1214,7 +1203,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         originalEntry = dict(catalog.readCatalog(sheet)[0])
         target = self.document.addObject("App::Part", "Part")
@@ -1257,7 +1246,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         target = self.document.addObject("App::Part", "Part")
         model.assignPartNumber(target, "PN-001", 1)
@@ -1284,7 +1273,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
         target = self.document.addObject("App::Part", "Part")
         model.assignPartNumber(target, "PN-001", 1)
@@ -1318,13 +1307,13 @@ class NativeTests(unittest.TestCase):
             lookup.reject()
 
     def test_material_line_picker_count_consumables_and_bom(self):
-        import Assembly
-        import Part
+        importlib.import_module("Assembly")
+        importlib.import_module("Part")
         import FreeCADGui
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         assembly = self.document.addObject("Assembly::AssemblyObject", "Product")
         board = self.document.addObject("App::Part", "Board")
         boardShape = self.document.addObject("Part::Box", "BoardShape")
@@ -1366,8 +1355,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(len([child for child in assembly.Group if "MaterialLine" in child.PropertiesList]), 2)
 
     def test_native_catalog_load_settings_and_assignment(self):
-        import Spreadsheet
-
+        importlib.import_module("Spreadsheet")
         catalogDocument = FreeCAD.newDocument("CatalogBOMNativeCatalog")
         try:
             rows = [catalog.COLUMNS, ["PN-001", "Bolt", "Acme", "Model X", "A part", "M6", "ea"]]
@@ -1405,7 +1393,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogBOMReadOnlySource")
         try:
             sheet = self.createCatalogSheet(sourceDocument)
@@ -1461,7 +1449,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom.commands import CatalogDialog, SettingsDialog
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entries = [{"PartNumber": "PN-001", "Type": "Bolt", "Make": "Acme", "Model": "X", "Description": "A bolt", "NominalDimensions": "M6", "Unit": "ea"}]
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             settingsDialog = SettingsDialog(self.document)
@@ -1475,7 +1463,7 @@ class NativeTests(unittest.TestCase):
                         target.MaterialLine = True
                     dialog = CatalogDialog(target, entries)
                     dialog.show()
-                    qtApplication.processEvents()
+                    self.qtApplication.processEvents()
                     self.assertTrue(dialog.quantityEdit.isEnabled())
                     dialog.proxyModel.setSearch("not-present")
                     self.assertEqual(dialog.proxyModel.rowCount(), 0)
@@ -1490,7 +1478,7 @@ class NativeTests(unittest.TestCase):
                     self.assertEqual(dialog.proxyModel.rowCount(), 1)
                     dialog.quantityEdit.setValue(5)
                     dialog.table.selectRow(0)
-                    qtApplication.processEvents()
+                    self.qtApplication.processEvents()
                     self.assertTrue(dialog.applyButton.isEnabled())
                     dialog.applyButton.click()
                     self.assertEqual(target.PartNumber, "PN-001")
@@ -1502,7 +1490,7 @@ class NativeTests(unittest.TestCase):
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
-        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entries = [
             {"PartNumber": "PN-001", "Type": "Bolt", "Make": "Acme", "Model": "X", "Description": "A bolt", "NominalDimensions": "M6", "Unit": "ea"},
             {"PartNumber": "PN-002", "Type": "Nut", "Make": "Acme", "Model": "Y", "Description": "<b>A nut</b>", "NominalDimensions": "M8", "Unit": "ea"},
@@ -1520,7 +1508,7 @@ class NativeTests(unittest.TestCase):
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             lookupDialog = commands.LookupDialog(target, entries)
             lookupDialog.show()
-            qtApplication.processEvents()
+            self.qtApplication.processEvents()
             self.assertEqual(tuple(lookupDialog.valueLabels), catalog.COLUMNS)
             self.assertEqual(lookupDialog.valueLabels["PartNumber"].text(), "PN-001")
             self.assertEqual(target.PartQuantity, 1)
@@ -1573,8 +1561,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(linkObject.PartNumber, "INSTANCE")
 
     def test_native_assembly_classification_and_quantity(self):
-        import Assembly
-
+        importlib.import_module("Assembly")
         assemblyObject = self.document.addObject("Assembly::AssemblyObject", "NativeAssembly")
         model.assignPartNumber(assemblyObject, "ASM-001", 7)
         self.assertEqual(assemblyObject.PartQuantity, 7)
