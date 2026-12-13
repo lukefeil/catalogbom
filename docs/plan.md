@@ -1,0 +1,72 @@
+# Addon Manager Readiness Plan
+
+## Goal
+
+Resolve the package, UI, transaction, privacy, configuration, tooling, and cleanup
+findings before submitting Catalog BOM to the FreeCAD Addon Index. Preserve the
+workbench's current behavior and test it in both standard Python and FreeCAD's
+bundled runtime.
+
+## Execution Rules
+
+- Complete each implementation slice with focused tests before committing it.
+- Push each tested feature-fix commit to `main` before starting the next slice.
+- Keep unrelated existing changes intact and do not rewrite published history.
+- Update `docs/architecture.md` and `wiki/User-Guide.md` alongside behavior changes.
+- Verify FreeCAD startup after moving to the `freecad/` package layout.
+
+## Work Items
+
+### 1. Manifest And Package Layout
+
+- [ ] Move implementation to `freecad/catalogbom/`; use `freecad/catalogbom/init_gui.py`.
+- [ ] Remove legacy root `Init.py` and `InitGui.py` after startup tests cover the supported layout.
+- [ ] Convert internal imports to package-relative imports and update tests/documentation.
+- [ ] Set canonical metadata name to `CatalogBOM`; give maintainer a valid email; remove the legacy `.` subdirectory override.
+- [ ] Ensure version, icon, license files, and workbench metadata agree.
+- [ ] Validate with FreeCAD's `Metadata` parser and startup smoke tests.
+- [ ] Commit and push this tested slice.
+
+### 2. UI Metadata, Localization, And Qt API
+
+- [ ] Add a translation helper and translate user-visible command, workbench, dialog, and message-box text.
+- [ ] Add the GUI language search path and a `translations/` catalog with source strings.
+- [ ] Add `CmdType=AlterDoc` to document-mutating commands; mark non-mutating commands appropriately.
+- [ ] Register the bundled icon directory; remove dependence on core icon resource names and use bundled icons.
+- [ ] Replace deprecated dialog `exec_()` calls with `exec()` and update Qt test doubles.
+- [ ] Test command metadata, dialogs, translations' source catalog, and native Qt behavior.
+- [ ] Commit and push this tested slice.
+
+### 3. Catalog Loading And Undo Boundaries
+
+- [ ] Separate catalog resolution/reading from writing the model's native dependency.
+- [ ] Ensure canceling Add PartNumber/Add Material Line leaves no dependency mutation.
+- [ ] Ensure Lookup PartNumber does not modify the model or create an undo step.
+- [ ] Make Generate BOM's dependency and report changes one atomic document transaction.
+- [ ] Add regression tests for cancel, read-only lookup, undo count, failures, and report undo.
+- [ ] Commit and push this tested slice.
+
+### 4. Shareability And BOM Profiles
+
+- [ ] Stop writing an absolute catalog file path to report objects; preserve regeneration for local/global sources without leaking user paths.
+- [ ] Store each BOM profile under its own FreeCAD parameter subgroup.
+- [ ] Migrate valid legacy JSON profiles and fall back safely to defaults for malformed data.
+- [ ] Test profile CRUD/migration/corruption and report regeneration after save/reopen.
+- [ ] Commit and push this tested slice.
+
+### 5. Packaging, CI, And Cleanup
+
+- [ ] Add a minimal `pyproject.toml` with Ruff configuration and run Ruff in CI.
+- [ ] Add Bandit to CI with a focused configuration; resolve or document actionable findings.
+- [ ] Split code and asset licensing into `LICENSE-Code` and `LICENSE-Assets`, preserving the existing MIT grant and updating package metadata/README.
+- [ ] Remove unregistered `LoadDimensionsCommand` and update architecture references.
+- [ ] Update architecture and user guide for the new package layout, localization, profiles, transactions, and report metadata.
+- [ ] Run standard and native FreeCAD suites, metadata checks, and lint/security jobs.
+- [ ] Commit and push this tested slice.
+
+## Final Acceptance
+
+- [ ] Addon Manager metadata parses and identifies the `CatalogBOM` workbench from the new layout.
+- [ ] Standard and native tests pass; FreeCAD startup and activation are verified.
+- [ ] CI checks pass on the pushed `main` branch.
+- [ ] Review the final diff and confirm the worktree is clean.
