@@ -82,6 +82,6 @@ bundled runtime.
 
 ## Verification Notes
 
-- Public `main` is at `d9f3de7`; GitHub Actions run `49157122632` passed the Python 3.11/3.14 startup matrix, Ruff, and Bandit.
+- Public `main` is at `b918c70`; GitHub Actions run `49157199978` passed the Python 3.11/3.14 startup matrix, Ruff, and Bandit.
 - The bundled Qt source catalog has no compiled non-English locale.
 - GUI startup and workbench activation have not been verified in the interactive FreeCAD application.
