@@ -21,6 +21,8 @@ class NativeTests(unittest.TestCase):
         testParameters = originalParamGet("User parameter:BaseApp/Preferences/Mod/CatalogBOMNativeTests")
         testParameters.RemString("CatalogFile")
         testParameters.RemString("CatalogSheet")
+        testParameters.RemString("BOMProfiles")
+        testParameters.RemGroup("presets")
         parameterPatch = patch.object(FreeCAD, "ParamGet", side_effect=lambda parameterPath: testParameters if parameterPath == preferences.PREFERENCE_PATH else originalParamGet(parameterPath))
         parameterPatch.start()
         self.addCleanup(parameterPatch.stop)
@@ -473,6 +475,44 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(saved, {"reportType": "Cut Plan", "endTrim": 3, "includeAssemblies": False})
             self.assertIsNone(dialog.report)
             dialog.reject()
+
+    def test_bom_profiles_migrate_and_recover_from_corruption(self):
+        import json
+
+        parameters = FreeCAD.ParamGet(preferences.PREFERENCE_PATH)
+        parameters.SetString("BOMProfiles", json.dumps({
+            "Legacy profile": {
+                "reportType": "Manufacturing",
+                "endTrim": 3,
+                "includeAssemblies": True,
+            },
+            "Malformed type": {"reportType": []},
+        }))
+
+        profiles = preferences.getBOMProfiles(FreeCAD)
+        self.assertEqual(profiles["Legacy profile"], {
+            "reportType": "Parts List",
+            "endTrim": 3.0,
+            "includeAssemblies": True,
+        })
+        self.assertEqual(profiles["Malformed type"]["reportType"], "Purchase List")
+        self.assertEqual(parameters.GetString("BOMProfiles", ""), "")
+        presets = parameters.GetGroup("presets")
+        self.assertIn("Legacy%20profile", presets.GetGroups())
+        legacyGroup = presets.GetGroup("Legacy%20profile")
+        self.assertEqual(legacyGroup.GetString("reportType", ""), "Parts List")
+        self.assertEqual(legacyGroup.GetFloat("endTrim", 0), 3)
+        self.assertTrue(legacyGroup.GetBool("includeAssemblies", False))
+
+        parameters.RemGroup("presets")
+        parameters.SetString("BOMProfiles", "{invalid json")
+        self.assertEqual(preferences.getBOMProfiles(FreeCAD), {
+            "Default": {
+                "reportType": "Purchase List",
+                "endTrim": 0.0,
+                "includeAssemblies": False,
+            },
+        })
 
     def test_local_snapshot_optional_redirection_and_source_switching(self):
         sourceDocument = FreeCAD.newDocument("OptionalLocalSource")

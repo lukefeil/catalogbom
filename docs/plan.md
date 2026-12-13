@@ -54,10 +54,10 @@ bundled runtime.
 
 ### 4b. Native BOM Profiles
 
-- [ ] Store each BOM profile under its own FreeCAD parameter subgroup.
-- [ ] Migrate valid legacy JSON profiles and fall back safely to defaults for malformed data.
-- [ ] Test profile CRUD, migration, corruption recovery, and report regeneration after save/reopen.
-- [ ] Commit and push this tested fix.
+- [x] Store each BOM profile under its own FreeCAD parameter subgroup.
+- [x] Migrate valid legacy JSON profiles and fall back safely to defaults for malformed data.
+- [x] Test profile CRUD, migration, corruption recovery, and report regeneration after save/reopen.
+- [x] Commit and push this tested fix.
 
 ### 5. Packaging, CI, And Cleanup
 

@@ -386,10 +386,13 @@ to store it without generating a report. Generate also saves the current options
 under that name. Selecting an existing name reloads its options; saving under the
 same name overwrites that preset. Profiles are not different solver algorithms and
 do not store scope, catalog selection, prices, or stock allocations.
-Each report spreadsheet also stores its own settings, scope name, catalog locator,
-and solver version. Select that spreadsheet and use Generate BOM again to regenerate
-it with its saved settings. Reports are snapshots, not automatically recomputed
-stock plans. Save the model normally to persist them; generation is undoable.
+Each profile is stored in its own FreeCAD user-preference group. Profiles from
+older releases are migrated from the legacy JSON setting; invalid legacy data falls
+back to the Default profile. Each report spreadsheet stores its own settings, scope
+name, catalog filename basename and sheet name, and solver version, without saving
+the user's catalog directory. Select that spreadsheet and use Generate BOM again
+to regenerate it with its saved settings. Reports are snapshots, not automatically
+recomputed stock plans. Save the model normally to persist them; generation is undoable.
 Generated reports add no stock-piece objects or part-to-stock-piece links.
 
 ### Material Lines
