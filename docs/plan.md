@@ -64,25 +64,24 @@ bundled runtime.
 - [x] Add `pyproject.toml` with Ruff settings and a Ruff/Bandit CI quality job.
 - [x] Move the GUI entry-point import above executable path-registration statements to avoid Ruff E402.
 - [x] Fix Ruff diagnostics from the first quality run (unused test locals/imports, validation result, and strict zip checks).
-- [ ] Verify a fresh CI run passes Ruff and Bandit.
+- [x] Verify a fresh CI run passes Ruff and Bandit.
 - [x] Add stable exception templates, catalog sources, and regression coverage for text shown through `showError`.
 - [x] Split code and asset licensing into `LICENSE-Code` and `LICENSE-Assets`, preserving the existing MIT grant and updating package metadata/README.
 - [x] Remove unregistered `LoadDimensionsCommand` and update architecture references.
 - [x] Update architecture and user guide for package layout, localization, profiles, transactions, and report metadata.
 - [x] Run standard/native suites and metadata checks.
-- [x] Commit this tested slice locally.
-- [ ] Push this slice and verify the CI quality job; pending GitHub `workflow` scope authorization.
+- [x] Commit and push this tested slice.
 
 ## Final Acceptance
 
 - [x] Addon Manager metadata parses and identifies the `CatalogBOM` workbench from the new layout.
 - [x] Standard and native tests pass.
 - [ ] FreeCAD GUI startup and workbench activation are verified interactively.
-- [ ] CI checks pass on the pushed `main` branch.
+- [x] CI checks pass on the pushed `main` branch.
 - [x] Review the final diff and confirm the worktree is clean.
 
-## External Blockers
+## Verification Notes
 
-- Local `main` contains unpushed packaging/localization follow-ups; public `main` remains at `bfcf5d5`.
-- Ruff and Bandit have not been run locally; the machine has no isolated package runner. The next pushed commit will trigger CI verification.
-- The bundled Qt source catalog has no compiled non-English locale. GUI startup and workbench activation have not been verified in the interactive FreeCAD GUI.
+- Public `main` is at `d9f3de7`; GitHub Actions run `49157122632` passed the Python 3.11/3.14 startup matrix, Ruff, and Bandit.
+- The bundled Qt source catalog has no compiled non-English locale.
+- GUI startup and workbench activation have not been verified in the interactive FreeCAD application.
