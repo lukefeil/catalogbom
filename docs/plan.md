@@ -31,9 +31,9 @@ bundled runtime.
 
 - [ ] Add a translation helper and translate user-visible command, workbench, dialog, and message-box text.
 - [ ] Add the GUI language search path and a `translations/` catalog with source strings.
-- [ ] Add `CmdType=AlterDoc` to document-mutating commands; mark non-mutating commands appropriately.
-- [ ] Register the bundled icon directory; remove dependence on core icon resource names and use bundled icons.
-- [ ] Replace deprecated dialog `exec_()` calls with `exec()` and update Qt test doubles.
+- [x] Add `CmdType=AlterDoc` to document-mutating commands; mark non-mutating commands appropriately.
+- [x] Register the bundled icon directory; remove dependence on core icon resource names and use bundled icons.
+- [x] Replace deprecated dialog `exec_()` calls with `exec()` and update Qt test doubles.
 - [ ] Test command metadata, dialogs, translations' source catalog, and native Qt behavior.
 - [ ] Commit and push this tested slice.
 

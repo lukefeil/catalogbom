@@ -14,10 +14,9 @@ ICON_FOLDER = Path(__file__).resolve().parents[2] / "Resources" / "icons"
 COMMAND_NAMES = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
 
 
-def commandIcon(name, fallback):
-    """Prefer FreeCAD's bundled icon resources without installing an icon package."""
-    resource = f":/icons/{name}.svg"
-    return resource if not QtGui.QIcon(resource).isNull() else str(ICON_FOLDER / fallback)
+def commandIcon(iconFileName):
+    """Return a project-owned icon path, independent of FreeCAD core icon names."""
+    return str(ICON_FOLDER / iconFileName)
 
 
 def showError(error):
@@ -120,7 +119,7 @@ class SettingsDialog(QtWidgets.QDialog):
         formLayout.addRow("Spreadsheet", self.sheetCombo)
         layout.addLayout(formLayout)
         self.createButton = QtWidgets.QPushButton("Create Catalog")
-        self.createButton.setIcon(QtGui.QIcon(commandIcon("document-new", "catalogbom.svg")))
+        self.createButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.createButton.setToolTip("Create a new catalog spreadsheet file")
         self.createButton.clicked.connect(self.createCatalog)
         layout.addWidget(self.createButton)
@@ -365,7 +364,7 @@ class CopyPartDialog(QtWidgets.QDialog):
         layout.addLayout(formLayout)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
         self.addButton = buttons.addButton("Add", QtWidgets.QDialogButtonBox.AcceptRole)
-        self.addButton.setIcon(QtGui.QIcon(commandIcon("list-add", "catalogbom.svg")))
+        self.addButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.addButton.setEnabled(False)
         self.partNumberEdit.textChanged.connect(lambda value: self.addButton.setEnabled(bool(value.strip())))
         buttons.accepted.connect(self.add)
@@ -509,22 +508,22 @@ class CatalogDialog(QtWidgets.QDialog):
         layout.addWidget(self.searchEdit)
         actionsLayout = QtWidgets.QHBoxLayout()
         self.addButton = QtWidgets.QPushButton("Add Part")
-        self.addButton.setIcon(QtGui.QIcon(commandIcon("list-add", "catalogbom.svg")))
+        self.addButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.addButton.setToolTip("Add a new catalog entry")
         self.addButton.setEnabled(spreadsheet is not None)
         self.addButton.clicked.connect(self.addPart)
         self.copyButton = QtWidgets.QPushButton("Copy Part")
-        self.copyButton.setIcon(QtGui.QIcon(commandIcon("edit-copy", "catalogbom.svg")))
+        self.copyButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.copyButton.setToolTip("Copy the selected catalog entry to a new PartNumber")
         self.copyButton.setEnabled(False)
         self.copyButton.clicked.connect(self.copyPart)
         self.changeButton = QtWidgets.QPushButton("Change Part Details")
-        self.changeButton.setIcon(QtGui.QIcon(commandIcon("edit-edit", "catalogbom.svg")))
+        self.changeButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.changeButton.setToolTip("Edit the selected catalog entry's details")
         self.changeButton.setEnabled(False)
         self.changeButton.clicked.connect(self.changePart)
         self.deleteButton = QtWidgets.QPushButton("Delete")
-        self.deleteButton.setIcon(QtGui.QIcon(commandIcon("edit-delete", "catalogbom.svg")))
+        self.deleteButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.deleteButton.setToolTip("Delete the selected catalog entry after confirmation")
         self.deleteButton.setEnabled(False)
         self.deleteButton.clicked.connect(self.deletePart)
@@ -533,7 +532,7 @@ class CatalogDialog(QtWidgets.QDialog):
         if self.catalogOnly:
             self.catalogMenuButton = QtWidgets.QToolButton()
             self.catalogMenuButton.setText("Catalogs")
-            self.catalogMenuButton.setIcon(QtGui.QIcon(commandIcon("document-open", "catalogbom.svg")))
+            self.catalogMenuButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
             self.catalogMenuButton.setPopupMode(QtWidgets.QToolButton.InstantPopup)
             self.catalogMenuButton.setToolTip("Manage global/local sources and import/export row changes")
             menu = QtWidgets.QMenu(self.catalogMenuButton)
@@ -681,7 +680,7 @@ class CatalogDialog(QtWidgets.QDialog):
                 relevant = catalog.usedPartNumbers(self.catalogDocument) | {entry["PartNumber"] for entry in catalog.readCatalog(local, allowEmpty=True)}
                 changes = [change for change in changes if change["PartNumber"] in relevant]
             dialog = CatalogTransferDialog(source, destination, changes, "Import Global into Local" if importToLocal else "Export Local to Global", self)
-            if dialog.exec_() == QtWidgets.QDialog.Accepted:
+            if dialog.exec() == QtWidgets.QDialog.Accepted:
                 self.catalogChanged = True
                 self.reloadEntries()
         except Exception as error:
@@ -751,7 +750,7 @@ class CatalogDialog(QtWidgets.QDialog):
 
     def addPart(self):
         editorDialog = CatalogEntryDialog(self.spreadsheet, parent=self, defaultType=catalog.CATALOG_TYPES[self.typeTabs.currentIndex()])
-        if editorDialog.exec_() == QtWidgets.QDialog.Accepted:
+        if editorDialog.exec() == QtWidgets.QDialog.Accepted:
             self.catalogChanged = True
             self.reloadEntries(editorDialog.savedEntry["PartNumber"], clearFilters=True)
 
@@ -762,7 +761,7 @@ class CatalogDialog(QtWidgets.QDialog):
         try:
             sourceEntry = catalog.findEntry(catalog.readCatalog(self.spreadsheet, allowEmpty=True), partNumber)
             copyDialog = CopyPartDialog(self.spreadsheet, sourceEntry, parent=self)
-            if copyDialog.exec_() == QtWidgets.QDialog.Accepted:
+            if copyDialog.exec() == QtWidgets.QDialog.Accepted:
                 self.catalogChanged = True
                 self.reloadEntries(copyDialog.savedEntry["PartNumber"], clearFilters=True)
                 self.changePart()
@@ -776,7 +775,7 @@ class CatalogDialog(QtWidgets.QDialog):
         try:
             entry = catalog.findEntry(catalog.readCatalog(self.spreadsheet, allowEmpty=True), partNumber)
             editorDialog = CatalogEntryDialog(self.spreadsheet, entry, parent=self)
-            if editorDialog.exec_() == QtWidgets.QDialog.Accepted:
+            if editorDialog.exec() == QtWidgets.QDialog.Accepted:
                 self.catalogChanged = True
                 self.reloadEntries(editorDialog.savedEntry["PartNumber"], clearFilters=True)
         except Exception as error:
@@ -825,7 +824,7 @@ class CatalogDialog(QtWidgets.QDialog):
             entry = catalog.findEntry(entries, partNumber)
             if self.isPlacement:
                 dialog = StockPlacementDialog(self.placementDocument, entry, self.placementParent, self)
-                if dialog.exec_() != QtWidgets.QDialog.Accepted:
+                if dialog.exec() != QtWidgets.QDialog.Accepted:
                     return
             elif self.materialAssembly is not None:
                 model.addMaterialLine(self.materialAssembly, entry, self.quantityEdit.value())
@@ -915,12 +914,12 @@ class LookupDialog(QtWidgets.QDialog):
         layout.addWidget(scrollArea, 1)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
         self.editButton = buttons.addButton("Edit", QtWidgets.QDialogButtonBox.ActionRole)
-        self.editButton.setIcon(QtGui.QIcon(commandIcon("edit-edit", "catalogbom.svg")))
+        self.editButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.editButton.setToolTip("Change this object's catalog assignment")
         self.editButton.clicked.connect(self.edit)
         buttons.rejected.connect(self.reject)
         self.manageButton = buttons.addButton("Manage Catalogs", QtWidgets.QDialogButtonBox.ActionRole)
-        self.manageButton.setIcon(QtGui.QIcon(commandIcon("document-open", "catalogbom.svg")))
+        self.manageButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.manageButton.clicked.connect(self.manageCatalogs)
         layout.addWidget(buttons)
         self.refresh()
@@ -933,7 +932,7 @@ class LookupDialog(QtWidgets.QDialog):
     def manageCatalogs(self):
         try:
             manager = CatalogDialog(None, list(self.entries), spreadsheet=self.spreadsheet, catalogOnly=True, catalogDocument=self.target.Document)
-            manager.exec_()
+            manager.exec()
             self.entries[:] = catalog.loadCatalog(FreeCAD, self.target.Document)
             self.spreadsheet = model.getCatalogSpreadsheet(self.target.Document)
             self.refresh()
@@ -948,7 +947,7 @@ class LookupDialog(QtWidgets.QDialog):
         try:
             model.validateProperties(self.target)
             editorDialog = CatalogDialog(self.target, self.entries, spreadsheet=self.spreadsheet)
-            result = editorDialog.exec_()
+            result = editorDialog.exec()
             if result == QtWidgets.QDialog.Accepted or editorDialog.catalogChanged:
                 try:
                     self.refresh()
@@ -966,14 +965,14 @@ class SettingsCommand:
 
     def GetResources(self):
         return {"MenuText": "Settings", "ToolTip": "Choose the global Catalog BOM spreadsheet",
-                "Pixmap": commandIcon("preferences-general", "settings.svg")}
+                "Pixmap": "settings.svg", "CmdType": "NoTransaction"}
 
     def IsActive(self):
         return True
 
     def Activated(self):
         try:
-            SettingsDialog(FreeCAD.ActiveDocument).exec_()
+            SettingsDialog(FreeCAD.ActiveDocument).exec()
         except Exception as error:
             showError(error)
 
@@ -983,7 +982,7 @@ class AddPartNumberCommand:
 
     def GetResources(self):
         return {"MenuText": "Add PartNumber", "ToolTip": "Assign a catalog part number to a part, assembly, or material line",
-                "Pixmap": commandIcon("Draft_Label", "catalogbom.svg")}
+                "Pixmap": "catalogbom.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -993,7 +992,7 @@ class AddPartNumberCommand:
             targets = selectedAssignmentTargets()
             target = targets[0]
             entries = catalog.loadCatalog(FreeCAD, target.Document)
-            CatalogDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document), targets=targets).exec_()
+            CatalogDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document), targets=targets).exec()
         except Exception as error:
             showError(error)
 
@@ -1003,7 +1002,7 @@ class LookupPartNumberCommand:
 
     def GetResources(self):
         return {"MenuText": "Lookup PartNumber", "ToolTip": "Show catalog information for the selected object's part number",
-                "Pixmap": str(ICON_FOLDER / "lookup.svg")}
+                "Pixmap": "lookup.svg", "CmdType": "NoTransaction"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1020,7 +1019,7 @@ class LookupPartNumberCommand:
                 raise ValueError("The selected object has no assigned PartNumber. Use Add PartNumber first.")
             entries = catalog.loadCatalog(FreeCAD, target.Document)
             catalog.findEntry(entries, target.PartNumber)
-            LookupDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document)).exec_()
+            LookupDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document)).exec()
         except Exception as error:
             showError(error)
 
@@ -1030,7 +1029,7 @@ class LoadDimensionsCommand:
 
     def GetResources(self):
         return {"MenuText": "Load Dimensions", "ToolTip": "Load live Length, Width, and Height from the part's nested Body",
-                "Pixmap": str(ICON_FOLDER / "dimensions.svg")}
+                "Pixmap": "dimensions.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1047,7 +1046,7 @@ class AddMaterialLineCommand:
 
     def GetResources(self):
         return {"MenuText": "Add Material Line", "ToolTip": "Add a catalog material and usage quantity to the selected assembly",
-                "Pixmap": commandIcon("list-add", "catalogbom.svg")}
+                "Pixmap": "catalogbom.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1058,7 +1057,7 @@ class AddMaterialLineCommand:
             if assembly.isDerivedFrom("App::Link") or model.classifyTarget(assembly) != "assembly":
                 raise ValueError("Select the source assembly container to add a material line.")
             entries = catalog.loadCatalog(FreeCAD, assembly.Document)
-            CatalogDialog(assembly, entries, spreadsheet=model.getCatalogSpreadsheet(assembly.Document), materialAssembly=assembly).exec_()
+            CatalogDialog(assembly, entries, spreadsheet=model.getCatalogSpreadsheet(assembly.Document), materialAssembly=assembly).exec()
         except Exception as error:
             showError(error)
 
@@ -1102,7 +1101,7 @@ class BOMDialog(QtWidgets.QDialog):
             self.includeAssemblies.setChecked(settings.get("includeAssemblies", False))
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Cancel)
         self.saveProfileButton = buttons.addButton("Save Profile", QtWidgets.QDialogButtonBox.ActionRole)
-        self.saveProfileButton.setIcon(QtGui.QIcon(commandIcon("document-save", "catalogbom.svg")))
+        self.saveProfileButton.setIcon(QtGui.QIcon(commandIcon("catalogbom.svg")))
         self.saveProfileButton.clicked.connect(self.saveProfile)
         buttons.addButton("Generate", QtWidgets.QDialogButtonBox.AcceptRole)
         buttons.accepted.connect(self.generate)
@@ -1144,7 +1143,7 @@ class BOMDialog(QtWidgets.QDialog):
 
 class GenerateBOMCommand:
     def GetResources(self):
-        return {"MenuText": "Generate BOM", "ToolTip": "Generate or refresh Parts List, Purchase List, and cut-plan reports", "Pixmap": commandIcon("Assembly_BillOfMaterials", "catalogbom.svg")}
+        return {"MenuText": "Generate BOM", "ToolTip": "Generate or refresh Parts List, Purchase List, and cut-plan reports", "Pixmap": "catalogbom.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1161,17 +1160,17 @@ class GenerateBOMCommand:
                 root = target.Document.getObject(target.ScopeName)
                 if root is None:
                     raise ValueError("The saved BOM scope no longer exists.")
-                BOMDialog(root, target).exec_()
+                BOMDialog(root, target).exec()
             else:
                 model.assignmentKind(target)
-                BOMDialog(target).exec_()
+                BOMDialog(target).exec()
         except Exception as error:
             showError(error)
 
 
 class PlaceStockCommand:
     def GetResources(self):
-        return {"MenuText": "Place Stock", "ToolTip": "Place a board or panel from catalog Stock geometry", "Pixmap": commandIcon("PartDesign_AdditiveBox", "dimensions.svg")}
+        return {"MenuText": "Place Stock", "ToolTip": "Place a board or panel from catalog Stock geometry", "Pixmap": "dimensions.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1182,7 +1181,7 @@ class PlaceStockCommand:
             if document is None:
                 raise ValueError("Open a document before placing stock.")
             entries = catalog.loadCatalog(FreeCAD, document)
-            CatalogDialog(document, entries, spreadsheet=model.getCatalogSpreadsheet(document), placementDocument=document).exec_()
+            CatalogDialog(document, entries, spreadsheet=model.getCatalogSpreadsheet(document), placementDocument=document).exec()
         except Exception as error:
             showError(error)
 
@@ -1191,7 +1190,7 @@ class OpenCatalogCommand:
     """Manage catalog rows independently of any selected model or assignment."""
 
     def GetResources(self):
-        return {"MenuText": "Open Catalog", "ToolTip": "Browse and edit the global catalog without assigning a part number", "Pixmap": commandIcon("document-open", "catalogbom.svg")}
+        return {"MenuText": "Open Catalog", "ToolTip": "Browse and edit the global catalog without assigning a part number", "Pixmap": "catalogbom.svg", "CmdType": "NoTransaction"}
 
     def IsActive(self):
         return True
@@ -1202,7 +1201,7 @@ class OpenCatalogCommand:
             spreadsheet = catalog.activeLocalCatalog(document) if document is not None else None
             if spreadsheet is None:
                 spreadsheet = catalog.openCatalog(FreeCAD)
-            CatalogDialog(None, catalog.readCatalog(spreadsheet, allowEmpty=True), spreadsheet=spreadsheet, catalogOnly=True, catalogDocument=document).exec_()
+            CatalogDialog(None, catalog.readCatalog(spreadsheet, allowEmpty=True), spreadsheet=spreadsheet, catalogOnly=True, catalogDocument=document).exec()
         except Exception as error:
             showError(error)
 
@@ -1211,7 +1210,7 @@ class StoreLocalCatalogCommand:
     """Store evaluated used rows locally and replace the workbench catalog dependency."""
 
     def GetResources(self):
-        return {"MenuText": "Store Local Catalog", "ToolTip": "Embed only used catalog entries in the active model for sharing", "Pixmap": commandIcon("document-save-as", "catalogbom.svg")}
+        return {"MenuText": "Store Local Catalog", "ToolTip": "Embed only used catalog entries in the active model for sharing", "Pixmap": "catalogbom.svg", "CmdType": "AlterDoc"}
 
     def IsActive(self):
         return FreeCAD.ActiveDocument is not None
@@ -1221,7 +1220,7 @@ class StoreLocalCatalogCommand:
             document = FreeCAD.ActiveDocument
             if document is None:
                 raise ValueError("Open a model document first.")
-            StoreLocalCatalogDialog(document).exec_()
+            StoreLocalCatalogDialog(document).exec()
         except Exception as error:
             showError(error)
 

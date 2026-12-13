@@ -107,7 +107,7 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(browser.typeTabs.currentIndex(), 2)
             self.assertFalse(browser.typeTabs.isTabEnabled(0))
             browser.table.selectRow(0)
-            with patch.object(commands.StockPlacementDialog, "exec_", placePanel):
+            with patch.object(commands.StockPlacementDialog, "exec", placePanel):
                 browser.applyButton.click()
             self.assertEqual(browser.result(), QtWidgets.QDialog.Accepted)
         part = next(documentObject for documentObject in self.document.Objects if documentObject.isDerivedFrom("App::Part") and "PartNumber" in documentObject.PropertiesList)
@@ -188,7 +188,7 @@ class NativeTests(unittest.TestCase):
             dialog.place()
             return dialog.result()
 
-        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(commands.CatalogDialog, "exec_", chooseStock), patch.object(commands.StockPlacementDialog, "exec_", enterSize):
+        with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(commands.CatalogDialog, "exec", chooseStock), patch.object(commands.StockPlacementDialog, "exec", enterSize):
             FreeCAD.setActiveDocument(self.document.Name)
             commands.PlaceStockCommand().Activated()
             selectionAPI.getSelectionEx.assert_not_called()
@@ -288,7 +288,7 @@ class NativeTests(unittest.TestCase):
             dialog.applyButton.click()
             return dialog.result()
 
-        with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec_", applyPicker):
+        with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec", applyPicker):
             FreeCAD.setActiveDocument(self.document.Name)
             commands.AddPartNumberCommand().Activated()
         self.assertEqual([part.PartNumber for part in parts], ["PN-001", "PN-001"])
@@ -349,7 +349,7 @@ class NativeTests(unittest.TestCase):
                     browser.reject()
                     return browser.result()
 
-                with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec_", manage):
+                with patch.object(FreeCADGui, "Selection", selectionAPI, create=True), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True), patch.object(commands.CatalogDialog, "exec", manage):
                     command = commands.OpenCatalogCommand()
                     self.assertTrue(command.IsActive())
                     command.Activated()
@@ -364,26 +364,28 @@ class NativeTests(unittest.TestCase):
             if sourceDocument is not None:
                 FreeCAD.closeDocument(sourceDocument.Name)
 
-    def test_command_icon_semantics_and_catalog_edit_symbols(self):
+    def test_command_metadata_uses_bundled_icons_and_transaction_types(self):
         import FreeCADGui
         from PySide import QtWidgets
         from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-        iconRequests = []
-
-        def captureIcon(name, fallback):
-            iconRequests.append(name)
-            return str(commands.ICON_FOLDER / fallback)
-
-        with patch.object(commands, "commandIcon", side_effect=captureIcon):
-            commands.AddPartNumberCommand().GetResources()
-            commands.AddMaterialLineCommand().GetResources()
-            commands.PlaceStockCommand().GetResources()
-            commands.GenerateBOMCommand().GetResources()
-            commands.OpenCatalogCommand().GetResources()
-        self.assertEqual(iconRequests, ["Draft_Label", "list-add", "PartDesign_AdditiveBox", "Assembly_BillOfMaterials", "document-open"])
-        self.assertTrue(commands.LookupPartNumberCommand().GetResources()["Pixmap"].endswith("lookup.svg"))
+        modifyingCommands = (
+            commands.AddPartNumberCommand,
+            commands.AddMaterialLineCommand,
+            commands.PlaceStockCommand,
+            commands.GenerateBOMCommand,
+            commands.StoreLocalCatalogCommand,
+        )
+        for commandType in modifyingCommands:
+            resources = commandType().GetResources()
+            self.assertEqual(resources["CmdType"], "AlterDoc")
+            self.assertTrue((commands.ICON_FOLDER / resources["Pixmap"]).is_file())
+        for commandType in (commands.SettingsCommand, commands.LookupPartNumberCommand, commands.OpenCatalogCommand):
+            resources = commandType().GetResources()
+            self.assertEqual(resources["CmdType"], "NoTransaction")
+            self.assertTrue((commands.ICON_FOLDER / resources["Pixmap"]).is_file())
+        self.assertEqual(commands.commandIcon("lookup.svg"), str(commands.ICON_FOLDER / "lookup.svg"))
         target = self.document.addObject("App::Part", "IconPart")
         sheet = self.createCatalogSheet(self.document)
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
@@ -562,7 +564,7 @@ class NativeTests(unittest.TestCase):
                         seen.extend(change["PartNumber"] for change in dialog.changes)
                         return QtWidgets.QDialog.Rejected
 
-                    with patch.object(commands.CatalogTransferDialog, "exec_", inspectImport):
+                    with patch.object(commands.CatalogTransferDialog, "exec", inspectImport):
                         manager.transferCatalog(True)
                     self.assertNotIn("PRIVATE-UNUSED", seen)
                     edited = dict(catalog.readCatalog(local)[0])
@@ -590,7 +592,7 @@ class NativeTests(unittest.TestCase):
                         browser.useCatalog(True)
                         return QtWidgets.QDialog.Rejected
 
-                    with patch.object(commands.CatalogDialog, "exec_", chooseLocal):
+                    with patch.object(commands.CatalogDialog, "exec", chooseLocal):
                         lookup.manageButton.click()
                     self.assertIs(lookup.spreadsheet, local)
                     self.assertEqual(lookup.valueLabels["Description"].text(), "Local lookup details")
@@ -1104,11 +1106,11 @@ class NativeTests(unittest.TestCase):
             browser.show()
             qtApplication.processEvents()
             self.assertTrue(browser.addButton.isEnabled())
-            with patch.object(commands.CatalogEntryDialog, "exec_", addEditor):
+            with patch.object(commands.CatalogEntryDialog, "exec", addEditor):
                 browser.addButton.click()
             self.assertEqual(browser.selectedPartNumber(), "NEW-001")
             self.assertEqual(target.PartNumber, "PN-001")
-            with patch.object(commands.CatalogEntryDialog, "exec_", changeEditor):
+            with patch.object(commands.CatalogEntryDialog, "exec", changeEditor):
                 browser.changeButton.click()
             self.assertEqual(catalog.findEntry(catalog.readCatalog(sheet), "NEW-001")["Description"], "Updated panel")
             with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.No) as question:
@@ -1124,7 +1126,7 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(browser.proxyModel.rowCount(), 0)
             self.assertFalse(browser.applyButton.isEnabled())
             self.assertTrue(browser.addButton.isEnabled())
-            with patch.object(commands.CatalogEntryDialog, "exec_", return_value=QtWidgets.QDialog.Rejected):
+            with patch.object(commands.CatalogEntryDialog, "exec", return_value=QtWidgets.QDialog.Rejected):
                 browser.addButton.click()
             self.assertEqual(catalog.readCatalog(sheet, allowEmpty=True), [])
             browser.reject()
@@ -1161,13 +1163,13 @@ class NativeTests(unittest.TestCase):
 
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             browser = commands.CatalogDialog(target, catalog.readCatalog(sheet), spreadsheet=sheet)
-            with patch.object(commands.CopyPartDialog, "exec_", copyEditor), patch.object(commands.CatalogEntryDialog, "exec_", detailsEditor):
+            with patch.object(commands.CopyPartDialog, "exec", copyEditor), patch.object(commands.CatalogEntryDialog, "exec", detailsEditor):
                 browser.copyButton.click()
             self.assertEqual(catalog.findEntry(catalog.readCatalog(sheet), "COPY-001")["Model"], "Copy model")
             self.assertEqual(catalog.findEntry(catalog.readCatalog(sheet), "PN-001"), originalEntry)
             self.assertEqual(browser.selectedPartNumber(), "COPY-001")
             self.assertEqual(target.PartNumber, "PN-001")
-            with patch.object(commands.CopyPartDialog, "exec_", return_value=QtWidgets.QDialog.Rejected), patch.object(commands, "CatalogEntryDialog") as detailsFactory:
+            with patch.object(commands.CopyPartDialog, "exec", return_value=QtWidgets.QDialog.Rejected), patch.object(commands, "CatalogEntryDialog") as detailsFactory:
                 browser.copyButton.click()
                 detailsFactory.assert_not_called()
             self.assertEqual(len(catalog.readCatalog(sheet)), 2)
@@ -1228,10 +1230,10 @@ class NativeTests(unittest.TestCase):
 
         with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
             lookup = commands.LookupDialog(target, catalog.readCatalog(sheet), spreadsheet=sheet)
-            with patch.object(commands.CatalogDialog, "exec_", changeAndCancel):
+            with patch.object(commands.CatalogDialog, "exec", changeAndCancel):
                 lookup.editButton.click()
             self.assertEqual(lookup.valueLabels["Description"].text(), "Catalog description updated")
-            with patch.object(commands.CatalogDialog, "exec_", deleteAndCancel), patch.object(commands, "showError") as errorHandler:
+            with patch.object(commands.CatalogDialog, "exec", deleteAndCancel), patch.object(commands, "showError") as errorHandler:
                 lookup.editButton.click()
                 self.assertIn("not found", str(errorHandler.call_args.args[0]))
             self.assertEqual(lookup.valueLabels["Description"].text(), "")
@@ -1389,13 +1391,13 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(tuple(lookupDialog.valueLabels), catalog.COLUMNS)
             self.assertEqual(lookupDialog.valueLabels["PartNumber"].text(), "PN-001")
             self.assertEqual(target.PartQuantity, 1)
-            with patch.object(commands.CatalogDialog, "exec_", applyEditor):
+            with patch.object(commands.CatalogDialog, "exec", applyEditor):
                 lookupDialog.editButton.click()
             self.assertEqual(target.PartNumber, "PN-002")
             self.assertEqual(lookupDialog.valueLabels["PartNumber"].text(), "PN-002")
             self.assertEqual(lookupDialog.valueLabels["Description"].text(), "<b>A nut</b>")
             self.assertEqual(lookupDialog.valueLabels["Description"].textFormat(), commands.QtCore.Qt.PlainText)
-            with patch.object(commands.CatalogDialog, "exec_", return_value=QtWidgets.QDialog.Rejected):
+            with patch.object(commands.CatalogDialog, "exec", return_value=QtWidgets.QDialog.Rejected):
                 lookupDialog.editButton.click()
             self.assertEqual(target.PartNumber, "PN-002")
             self.assertEqual(lookupDialog.valueLabels["PartNumber"].text(), "PN-002")

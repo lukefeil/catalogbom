@@ -30,6 +30,7 @@ class StartupTests(unittest.TestCase):
         registered = []
         gui.Workbench = type("Workbench", (), {"appendToolbar": Mock(), "appendMenu": Mock()})
         gui.addWorkbench = registered.append
+        gui.addIconPath = Mock()
         commands = ModuleType("freecad.catalogbom.commands")
         commandNames = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
         commands.registerCommands = Mock(return_value=commandNames)
@@ -43,7 +44,8 @@ class StartupTests(unittest.TestCase):
             self.assertIsInstance(workbench, gui.Workbench)
             self.assertEqual(workbench.MenuText, "Catalog BOM")
             self.assertEqual(workbench.GetClassName(), "Gui::PythonWorkbench")
-            self.assertTrue(Path(workbench.Icon).is_file())
+            self.assertTrue((ROOT / "Resources" / "icons" / workbench.Icon).is_file())
+            gui.addIconPath.assert_called_with(str(ROOT / "Resources" / "icons"))
             self.assertIsNone(workbench.Initialize())
             workbench.appendToolbar.assert_called_with("Catalog BOM", commandNames)
             workbench.appendMenu.assert_called_with("Catalog BOM", commandNames)
