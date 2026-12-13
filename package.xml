@@ -16,7 +16,8 @@
   <maintainer email="janssenlukas88@gmail.com">Lukas Janssen</maintainer>
   <author>Lukas Janssen</author>
 
-  <license file="LICENSE">MIT</license>
+  <license file="LICENSE-Code">MIT</license>
+  <license file="LICENSE-Assets">MIT</license>
 
   <icon>Resources/icons/catalogbom.svg</icon>
 

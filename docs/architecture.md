@@ -10,9 +10,9 @@ spreadsheet catalog reading/editing, model assignments, typed catalogs, and snap
 Parts List/Purchase List/Cut Plan reports, plus header-only catalog creation in Settings.
 
 Prefer FreeCAD's built-in document and GUI APIs and the Python standard library.
-There are no third-party Python dependencies, build steps, or package installation
-requirements for the scaffold. Keep startup cheap and future headless logic
-separate from GUI code.
+The workbench has no third-party runtime dependencies. Optional Ruff and Bandit
+developer tools run through CI. Keep startup cheap and headless logic separate
+from GUI code.
 
 ## Catalog Commands And Data Contracts
 
@@ -391,22 +391,18 @@ Place Stock uses a Stock-only CatalogDialog and StockPlacementDialog. It can pla
 at document root, ignoring current selection. No part or assembly must be selected.
 The lower-level placement helper still accepts an optional parent for internal use;
 the toolbar does not use it. New geometry has no dimension
-properties or allocation links. Toolbar semantics use preferences-general for
-Settings, Draft_Label (tag) for assignment, the project's document/magnifier lookup
-icon for inspection, list-add for material lines, PartDesign_AdditiveBox for stock,
-Assembly_BillOfMaterials for reports, and document-open for catalog management.
-Browser editing uses bundled list-add, edit-copy, edit-edit (pencil), and edit-delete
-(trash), with action-specific tooltips. These native resources are visually reviewed
-and checked for availability; project-file fallbacks avoid a new icon dependency.
+properties or allocation links. Toolbar commands use only project-owned icons
+resolved from the registered icon directory; they do not depend on names in
+FreeCAD's core icon resource collection. Browser editing uses bundled icons and
+action-specific tooltips.
 
 ### Legacy Dimension Bindings
 
 dimensions.py owns report-time measurement and a legacy dimension-binding helper.
-Load Dimensions is no longer registered on the toolbar. The legacy helper uses
-the common whole-object selection validation, then requires an App::Part classified
-as a part. An individual App::Link is resolved to its source part container; unlike
-PartNumber assignment, dimensions are stored on that source, not on the instance.
-No catalog preference or PartNumber is required for this command.
+The legacy binding helper remains available programmatically but has no toolbar
+command. It requires an App::Part classified as a part. An individual App::Link is
+resolved to its source part container; unlike PartNumber assignment, dimensions are
+stored on that source, not on the instance. No catalog preference is required.
 
 nestedBody traverses owned part containers and ordinary document groups and requires
 exactly one PartDesign::Body. It does not traverse linked children or assemblies.
@@ -496,14 +492,17 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 | `Resources/icons/catalogbom.svg` | Workbench selector icon. |
 | `Resources/icons/settings.svg` | Settings toolbar icon. |
 | `Resources/icons/lookup.svg` | Lookup PartNumber toolbar icon. |
-| `Resources/icons/dimensions.svg` | Project fallback for the native Place Stock icon. |
+| `Resources/icons/dimensions.svg` | Project-owned Place Stock icon. |
 | `translations/CatalogBOM.ts` | Qt Linguist source template; translated `.qm` locales are not bundled. |
 | `tests/test_startup.py` | Standard-library startup regression tests. |
 | `tests/test_catalog.py` | Catalog and model regressions with simulated APIs. |
 | `tests/test_dimensions.py` | Dimension source, property, and transaction regressions. |
 | `tests/test_stock.py` | Planner and occurrence/aggregation contract tests. |
 | `tests/test_native.py` | Optional native FreeCAD and offscreen Qt integration smoke tests. |
-| `.github/workflows/tests.yml` | Runs scaffold checks on Python 3.11 and 3.14. |
+| `pyproject.toml` | Ruff settings and optional developer tool group. |
+| `LICENSE-Code` | MIT terms for original code and documentation. |
+| `LICENSE-Assets` | MIT terms for project-authored SVG assets. |
+| `.github/workflows/tests.yml` | Runs unit tests on Python 3.11/3.14 and Ruff/Bandit on 3.14. |
 | `.github/copilot-instructions.md` | Shared Copilot role, coding, and documentation rules. |
 | `wiki/User-Guide.md` | Canonical installation, workflow, and troubleshooting Wiki page. |
 | `docs/architecture.md` | Implementation structure, constraints, and verification boundaries. |
@@ -598,8 +597,8 @@ metadata has not been configured.
 
 ## Licensing
 
-The original project code and documentation use the [MIT License](../LICENSE),
-copyright (c) 2026 Lukas Janssen. Copies or substantial incorporations must retain
-its copyright and permission notice. Commercial use is permitted without a separate
-license. Dependencies such as FreeCAD and bundled Qt remain under their own terms;
-the project license does not replace their licenses.
+The original project code and documentation use [MIT](../LICENSE-Code), and the
+project-authored SVG assets use [MIT](../LICENSE-Assets), copyright (c) 2026 Lukas
+Janssen. Copies or substantial incorporations must retain the applicable copyright
+and permission notice. Commercial use is permitted without a separate license.
+Dependencies such as FreeCAD and bundled Qt remain under their own terms.

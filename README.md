@@ -67,6 +67,12 @@ Resources/                       # Shared package icons
 translations/                    # Qt Linguist source catalog and locale guidance
 tests/                           # Startup, catalog/model, and native smoke checks
 package.xml                      # FreeCAD Addon Manager metadata
+LICENSE-Code                     # MIT terms for code and documentation
+LICENSE-Assets                   # MIT terms for project SVG assets
+pyproject.toml                   # Ruff configuration and development tool group
+LICENSE-Code                     # MIT terms for code and documentation
+LICENSE-Assets                   # MIT terms for project SVG assets
+pyproject.toml                   # Ruff configuration and development tool group
 .github/workflows/tests.yml      # GitHub Actions checks
 ```
 
@@ -91,8 +97,8 @@ For a manual or source checkout, place this entire repository in the FreeCAD use
 - Linux: `~/snap/freecad/common/Mod/catalogbom` for this Snap checkout
 - or find another installation's user directory with `FreeCAD.getUserAppDataDir()`
 
-Do not install only the inner `catalogbom` Python package. Restart FreeCAD after
-changing startup hooks.
+Do not install only the inner `freecad/catalogbom` Python package. Restart FreeCAD
+after installing or updating the addon.
 
 ## Run In FreeCAD
 
@@ -121,24 +127,27 @@ Panels > Report view** for startup errors.
 
 ## Development Checks
 
-From the repository root:
+Install the optional quality tools and run the checks from the repository root:
 
 ```sh
+python3 -m pip install --group dev
 python3 -m unittest discover -s tests -v
+ruff check freecad tests
+bandit -q -r freecad
 ```
 
-The standard tests simulate FreeCAD APIs and check startup, catalog parsing,
-settings, and assignment. Native tests are skipped without FreeCAD's runtime.
-GitHub Actions runs these checks on Python 3.11
-and 3.14. These are scaffold checks, not certification against those versions
-of FreeCAD's embedded Python. Real FreeCAD startup and activation require a
-separate smoke test in the installed application. Isolated native FreeCAD 1.1.4
-and offscreen Qt checks passed; see the architecture for the native test command.
+Standard tests simulate FreeCAD APIs; native integration tests are skipped
+without FreeCAD's bundled runtime. GitHub Actions runs the unit suite on Python
+3.11 and 3.14 and runs Ruff/Bandit on Python 3.14. These checks do not certify
+other FreeCAD releases. Real GUI startup and activation require a separate
+smoke test in the installed application. Isolated native FreeCAD 1.1.4 and
+offscreen Qt checks passed; see the architecture for the native test command.
 
 ## License
 
 Catalog BOM's original code and documentation are licensed under the
-[MIT License](LICENSE), copyright (c) 2026 Lukas Janssen.
+[MIT License](LICENSE-Code), copyright (c) 2026 Lukas Janssen. Project-authored
+SVG icons are separately licensed under the [MIT License for assets](LICENSE-Assets).
 Use, modification, incorporation, redistribution, and commercial use are permitted
 provided the copyright and license notices are preserved in copies or substantial
 portions. A separate paid commercial license is not required. MIT requires notice
@@ -147,25 +156,11 @@ FreeCAD and third-party components retain their own licenses.
 
 ## Git And GitHub
 
-The local Git repository uses the `main` branch. The project license is MIT.
-The repository includes `package.xml` metadata for official Addon Manager listing.
-Before listing, publish a tagged release and verify that `main` contains the
-matching package version and `LICENSE` file.
-
-After reviewing the scaffold, create the first commit:
-
-```sh
-git add .
-git commit -m "Initialize Catalog BOM workbench scaffold"
-```
-
-Create an empty repository named `catalogbom` on GitHub, then connect and push it
-(replace `YOUR_ACCOUNT`):
-
-```sh
-git remote add origin https://github.com/YOUR_ACCOUNT/catalogbom.git
-git push -u origin main
-```
+The public repository is `lukefeil/catalogbom` on `main`. For a release, update
+`freecad/catalogbom/__init__.py` and `package.xml` together, update the changelog,
+run standard and native checks, then publish a matching Git tag and GitHub release.
+For Addon Manager indexing, follow the current submission process in the
+[FreeCAD Addon Academy](https://freecad.github.io/Addon-Academy/Guides/Publishing/Indexed/).
 
 ## FreeCAD References
 

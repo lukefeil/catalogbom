@@ -67,8 +67,6 @@
     <message><source>Include assembly PartNumber assignments</source><translation type="unfinished"/></message>
     <message><source>Including both parent assignments and child materials can double-count purchases</source><translation type="unfinished"/></message>
     <message><source>Length</source><translation type="unfinished"/></message>
-    <message><source>Load Dimensions</source><translation type="unfinished"/></message>
-    <message><source>Load live Length, Width, and Height from the part's nested Body</source><translation type="unfinished"/></message>
     <message><source>Lookup PartNumber</source><translation type="unfinished"/></message>
     <message><source>Lookup PartNumber: {label}</source><translation type="unfinished"/></message>
     <message><source>Manage Catalogs</source><translation type="unfinished"/></message>

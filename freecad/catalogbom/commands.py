@@ -7,7 +7,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui, QtWidgets
 
-from . import catalog, model, preferences, dimensions, bom, placement
+from . import catalog, model, preferences, bom, placement
 from .i18n import translate
 
 
@@ -1088,23 +1088,6 @@ class LookupPartNumberCommand:
             spreadsheet, entries = catalog.resolveCatalog(FreeCAD, target.Document)
             catalog.findEntry(entries, target.PartNumber)
             LookupDialog(target, entries, spreadsheet=spreadsheet).exec()
-        except Exception as error:
-            showError(error)
-
-
-class LoadDimensionsCommand:
-    """Bind source part dimensions to its nested Body, without requiring a catalog."""
-
-    def GetResources(self):
-        return {"MenuText": translate("Load Dimensions"), "ToolTip": translate("Load live Length, Width, and Height from the part's nested Body"),
-                "Pixmap": "dimensions.svg", "CmdType": "AlterDoc"}
-
-    def IsActive(self):
-        return FreeCAD.ActiveDocument is not None
-
-    def Activated(self):
-        try:
-            dimensions.loadDimensions(selectedTarget())
         except Exception as error:
             showError(error)
 

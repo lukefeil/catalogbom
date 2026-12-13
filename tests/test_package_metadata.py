@@ -25,10 +25,11 @@ class PackageMetadataTests(unittest.TestCase):
         version = root.findtext(NAMESPACE + "version")
         self.assertIn(f'__version__ = "{version}"', initText)
 
-        licenseElement = root.find(NAMESPACE + "license")
-        self.assertEqual(licenseElement.text, "MIT")
-        self.assertEqual(licenseElement.attrib.get("file"), "LICENSE")
-        self.assertTrue((ROOT / licenseElement.attrib["file"]).is_file())
+        licenses = root.findall(NAMESPACE + "license")
+        self.assertEqual({licenseElement.text for licenseElement in licenses}, {"MIT"})
+        licenseFiles = {licenseElement.attrib.get("file") for licenseElement in licenses}
+        self.assertEqual(licenseFiles, {"LICENSE-Code", "LICENSE-Assets"})
+        self.assertTrue(all((ROOT / licenseFile).is_file() for licenseFile in licenseFiles))
 
         icon = root.findtext(NAMESPACE + "icon")
         self.assertTrue((ROOT / icon).is_file())

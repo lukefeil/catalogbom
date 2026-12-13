@@ -61,13 +61,14 @@ bundled runtime.
 
 ### 5. Packaging, CI, And Cleanup
 
-- [ ] Add a minimal `pyproject.toml` with Ruff configuration and run Ruff in CI.
-- [ ] Add Bandit to CI with a focused configuration; resolve or document actionable findings.
-- [ ] Split code and asset licensing into `LICENSE-Code` and `LICENSE-Assets`, preserving the existing MIT grant and updating package metadata/README.
-- [ ] Remove unregistered `LoadDimensionsCommand` and update architecture references.
-- [ ] Update architecture and user guide for the new package layout, localization, profiles, transactions, and report metadata.
-- [ ] Run standard and native FreeCAD suites, metadata checks, and lint/security jobs.
-- [ ] Commit and push this tested slice.
+- [x] Add `pyproject.toml` with Ruff settings and a Ruff/Bandit CI quality job.
+- [ ] Confirm remote Ruff and Bandit results and resolve actionable findings.
+- [x] Split code and asset licensing into `LICENSE-Code` and `LICENSE-Assets`, preserving the existing MIT grant and updating package metadata/README.
+- [x] Remove unregistered `LoadDimensionsCommand` and update architecture references.
+- [x] Update architecture and user guide for package layout, localization, profiles, transactions, and report metadata.
+- [x] Run standard/native suites and metadata checks.
+- [x] Commit this tested slice locally.
+- [ ] Push this slice and verify the CI quality job; pending GitHub `workflow` scope authorization.
 
 ## Final Acceptance
 

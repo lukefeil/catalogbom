@@ -8,7 +8,12 @@ Place a checkout in the FreeCAD user `Mod` directory, restart FreeCAD, and run t
 
 ```sh
 python3 -m unittest discover -s tests -v
+ruff check freecad tests
+bandit -q -r freecad
 ```
+
+Install the optional tools with `python3 -m pip install --group dev` before
+running Ruff and Bandit.
 
 Native FreeCAD tests run with offscreen Qt:
 

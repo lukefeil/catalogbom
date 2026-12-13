@@ -581,7 +581,9 @@ unresolved legacy links produce an error directing you to Settings.
 ## License
 
 Catalog BOM's original code and documentation use the
-[MIT License](https://github.com/lukefeil/catalogbom/blob/main/LICENSE), copyright
+[MIT License](https://github.com/lukefeil/catalogbom/blob/main/LICENSE-Code), and
+project-authored SVG assets use
+[MIT](https://github.com/lukefeil/catalogbom/blob/main/LICENSE-Assets), copyright
 (c) 2026 Lukas Janssen. You may use, modify, incorporate, distribute, and use it
 commercially, provided the copyright and license notices are preserved in copies
 or substantial portions. No separate commercial license is required. MIT does not
