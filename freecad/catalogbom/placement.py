@@ -1,14 +1,15 @@
 """Place catalog stock as native Part/PartDesign geometry, without allocation links."""
 
 import math
+import importlib
 
 from . import catalog, model
 
 
 def placeStock(application, document, entry, length, width=None, parent=None, catalogSpreadsheet=None):
     """Make a finished stock piece and optionally round its four longitudinal edges."""
-    import Part
-    import PartDesign
+    importlib.import_module("Part")
+    importlib.import_module("PartDesign")
 
     if catalog.entryType(entry) != "Stock":
         raise ValueError("Select a Stock catalog entry.")

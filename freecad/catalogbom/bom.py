@@ -187,7 +187,7 @@ def calculate(application, entries, demands, endTrim=0):
     pricing = {}
     pricedSubtotal = Decimal(0)
     unpricedCount = 0
-    for partNumber, kind, unit, quantity in purchaseRows:
+    for partNumber, _kind, _unit, quantity in purchaseRows:
         try:
             unitPrice = catalog.price(byNumber[partNumber])
             if unitPrice is None:

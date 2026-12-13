@@ -919,7 +919,7 @@ class NativeTests(unittest.TestCase):
         matchingRows = [rowNumber for rowNumber in dataRows if str(bomObject.get(f"A{rowNumber}")) == container.Label]
         self.assertTrue(matchingRows)
         rowNumber = matchingRows[0]
-        for columnLetters, propertyName in zip(("B", "C", "D"), ("Length", "Width", "Height")):
+        for columnLetters, propertyName in zip(("B", "C", "D"), ("Length", "Width", "Height"), strict=True):
             exportedValue = FreeCAD.Units.Quantity(str(bomObject.get(f"{columnLetters}{rowNumber}"))).Value
             formattedValue = FreeCAD.Units.Quantity(getattr(container, propertyName).UserString).Value
             self.assertAlmostEqual(exportedValue, formattedValue)
@@ -943,7 +943,7 @@ class NativeTests(unittest.TestCase):
         self.assertGreater(container.Length.Value, 290)
         dimensions.loadDimensions(container)
         self.assertEqual({container.getGroupOfProperty(name) for name in ("Length", "Width", "Height")}, {"Catalog BOM"})
-        for propertyName, expectedValue in zip(("Length", "Width", "Height"), (196.85, 285.75, 19.05)):
+        for propertyName, expectedValue in zip(("Length", "Width", "Height"), (196.85, 285.75, 19.05), strict=True):
             self.assertAlmostEqual(getattr(container, propertyName).Value, expectedValue)
         body.Placement.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 41)
         container.Placement.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 67)

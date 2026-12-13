@@ -140,7 +140,7 @@ def assignmentKind(target):
 
 
 def validateProperties(target):
-    isMaterial = assignmentKind(target) == "material"
+    assignmentKind(target)
     for propertyName, allowedTypes in (
         ("PartNumber", ("App::PropertyString",)),
         ("PartQuantity", ("App::PropertyFloat", "App::PropertyInteger", "App::PropertyIntegerConstraint")),
