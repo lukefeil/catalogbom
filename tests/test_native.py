@@ -1385,6 +1385,8 @@ class NativeTests(unittest.TestCase):
                 undoCountBeforeReport = self.document.UndoCount
                 report = bom.generateReport(FreeCAD, part, "Parts List")
                 reportName = report.Name
+                self.assertEqual(report.CatalogFile, Path(sourceDocument.FileName).name)
+                self.assertNotIn(folderPath, report.CatalogFile)
                 undoCountAfterReport = self.document.UndoCount
                 self.assertIsNotNone(model.getSettings(self.document))
                 self.document.undo()

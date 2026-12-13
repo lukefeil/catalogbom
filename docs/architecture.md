@@ -116,9 +116,10 @@ Output lengths are converted from internal mm into each item's native length Uni
 non-length units fall back to an explicit Dimension Unit of mm. Purchase grouped
 cutoff strings use the same conversion. Parts List and Cut Plan headers no longer
 hardcode mm and include a Dimension Unit column.
-Report metadata stores scope Name, ReportType, JSON settings, catalog file/sheet,
-and solver version. Regeneration is explicit and transactional, using that snapshot.
-Global JSON named profiles in ParamGet store defaults independently of report objects.
+Report metadata stores scope Name, ReportType, JSON settings, catalog filename
+basename/sheet, and solver version; it does not embed the user's catalog directory.
+Regeneration is explicit and transactional, using the current model catalog source.
+Named profiles are stored in FreeCAD parameter subgroups independently of report objects.
 For Part/Standard, package counts are ceil(total required amount / packageSize),
 calculated once per catalog key, not rounded separately per occurrence. Decimal
 arithmetic aggregates packaging demand to avoid binary floating-point over-rounding.

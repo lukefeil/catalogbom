@@ -46,13 +46,18 @@ bundled runtime.
 - [x] Add regression tests for cancel, read-only lookup, undo count, failures, and report undo.
 - [x] Commit and push this tested slice.
 
-### 4. Shareability And BOM Profiles
+### 4a. Report Metadata Privacy
 
-- [ ] Stop writing an absolute catalog file path to report objects; preserve regeneration for local/global sources without leaking user paths.
+- [x] Store only the catalog filename basename in report objects; keep report generation/regeneration functional without embedding user directories.
+- [x] Test basename-only report metadata and native report generation/regeneration.
+- [x] Commit and push this tested fix.
+
+### 4b. Native BOM Profiles
+
 - [ ] Store each BOM profile under its own FreeCAD parameter subgroup.
 - [ ] Migrate valid legacy JSON profiles and fall back safely to defaults for malformed data.
-- [ ] Test profile CRUD/migration/corruption and report regeneration after save/reopen.
-- [ ] Commit and push this tested slice.
+- [ ] Test profile CRUD, migration, corruption recovery, and report regeneration after save/reopen.
+- [ ] Commit and push this tested fix.
 
 ### 5. Packaging, CI, And Cleanup
 

@@ -4,6 +4,7 @@ import json
 import math
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
+from pathlib import Path
 
 from . import catalog, model, stock, dimensions
 
@@ -237,7 +238,7 @@ def generateReport(application, root, reportType="Purchase", endTrim=0, includeA
         report.ScopeName = root.Name
         report.ReportSettings = json.dumps({"endTrim": endTrim, "includeAssemblies": includeAssemblies}, sort_keys=True)
         report.SolverVersion = SOLVER_VERSION
-        report.CatalogFile = spreadsheet.Document.FileName
+        report.CatalogFile = Path(spreadsheet.Document.FileName).name if spreadsheet.Document.FileName else ""
         report.CatalogSheet = spreadsheet.Name
         if reportType == "Parts List":
             rows = [("PartNumber", "Type", "Category", "Length", "Width", "Height", "Unit", "Quantity", "Part Labels", "Dimension Unit")]
