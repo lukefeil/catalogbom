@@ -1343,6 +1343,60 @@ class NativeTests(unittest.TestCase):
                 self.document = FreeCAD.newDocument("CatalogBOMNativeSmoke")
                 FreeCAD.closeDocument(catalogDocument.Name)
 
+    def test_catalog_dialog_cancel_and_lookup_do_not_bind_dependency(self):
+        import FreeCADGui
+        from PySide import QtWidgets
+        from freecad.catalogbom import commands
+
+        qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        sourceDocument = FreeCAD.newDocument("CatalogBOMReadOnlySource")
+        try:
+            sheet = self.createCatalogSheet(sourceDocument)
+            with TemporaryDirectory() as folderPath:
+                sourceDocument.saveAs(str(Path(folderPath) / "catalog.FCStd"))
+                self.document.saveAs(str(Path(folderPath) / "model.FCStd"))
+                self.document.UndoMode = 1
+                preferences.saveCatalogSelection(FreeCAD, sheet)
+                FreeCAD.setActiveDocument(self.document.Name)
+                part = self.document.addObject("App::Part", "ReadOnlyPart")
+                assembly = self.document.addObject("Assembly::AssemblyObject", "ReadOnlyAssembly")
+                with patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+                    with patch.object(commands, "selectedAssignmentTargets", return_value=[part]), patch.object(
+                        commands.CatalogDialog, "exec", return_value=QtWidgets.QDialog.Rejected
+                    ):
+                        commands.AddPartNumberCommand().Activated()
+                    with patch.object(commands, "selectedTarget", return_value=assembly), patch.object(
+                        commands.CatalogDialog, "exec", return_value=QtWidgets.QDialog.Rejected
+                    ):
+                        commands.AddMaterialLineCommand().Activated()
+                self.assertIsNone(model.getSettings(self.document))
+                self.assertEqual(assembly.Group, [])
+
+                model.assignPartNumber(part, "PN-001", 1)
+                undoCount = self.document.UndoCount
+                FreeCAD.setActiveDocument(self.document.Name)
+                with patch.object(commands, "selectedTarget", return_value=part), patch.object(
+                    commands.LookupDialog, "exec", return_value=QtWidgets.QDialog.Rejected
+                ), patch.object(FreeCADGui, "getMainWindow", return_value=None, create=True):
+                    commands.LookupPartNumberCommand().Activated()
+                self.assertEqual(self.document.UndoCount, undoCount)
+                self.assertIsNone(model.getSettings(self.document))
+
+                undoCountBeforeReport = self.document.UndoCount
+                report = bom.generateReport(FreeCAD, part, "Parts List")
+                reportName = report.Name
+                undoCountAfterReport = self.document.UndoCount
+                self.assertIsNotNone(model.getSettings(self.document))
+                self.document.undo()
+                self.assertIsNone(
+                    self.document.getObject(reportName),
+                    (undoCountBeforeReport, undoCountAfterReport, FreeCAD.ActiveDocument.Name),
+                )
+                self.assertIsNone(model.getSettings(self.document))
+        finally:
+            if sourceDocument.Name in FreeCAD.listDocuments():
+                FreeCAD.closeDocument(sourceDocument.Name)
+
     def test_offscreen_dialog_filters_and_apply(self):
         import FreeCADGui
         from PySide import QtWidgets
@@ -1435,12 +1489,12 @@ class NativeTests(unittest.TestCase):
 
         target = self.document.addObject("App::Part", "Part")
         with patch.object(commands, "selectedTarget", return_value=target), patch.object(commands, "showError") as errorHandler:
-            with patch.object(catalog, "loadCatalog") as loader:
+            with patch.object(catalog, "resolveCatalog") as loader:
                 commands.LookupPartNumberCommand().Activated()
                 self.assertIn("no assigned PartNumber", str(errorHandler.call_args.args[0]))
                 loader.assert_not_called()
             model.assignPartNumber(target, "MISSING", 1)
-            with patch.object(catalog, "loadCatalog", return_value=[]):
+            with patch.object(catalog, "resolveCatalog", return_value=(None, [])):
                 commands.LookupPartNumberCommand().Activated()
                 self.assertIn("not found", str(errorHandler.call_args.args[0]))
         with patch.object(FreeCADGui, "addCommand", create=True) as commandRegistrar:

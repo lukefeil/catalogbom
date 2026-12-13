@@ -214,7 +214,7 @@ def generateReport(application, root, reportType="Purchase", endTrim=0, includeA
         raise ValueError("Choose Parts List, Purchase List, or Cut Plan.")
     if not isinstance(endTrim, (int, float)) or not math.isfinite(endTrim) or endTrim < 0:
         raise ValueError("End trim must be a finite nonnegative length.")
-    entries = catalog.loadCatalog(application, root.Document)
+    spreadsheet, entries = catalog.resolveCatalog(application, root.Document)
     demands = collectDemand(root, includeAssemblies, entries)
     labelsByPath = {demand["path"]: demand.get("label", demand["path"]) for demand in demands}
     result = calculate(application, entries, demands, endTrim)
@@ -223,6 +223,7 @@ def generateReport(application, root, reportType="Purchase", endTrim=0, includeA
         raise ValueError("Select a Catalog BOM report to regenerate.")
     document.openTransaction("Catalog BOM Generate Report")
     try:
+        model.saveCatalogSpreadsheet(document, spreadsheet, manageTransaction=False)
         if report is None:
             report = document.addObject("Spreadsheet::Sheet", "CatalogBOMReport")
             report.addProperty("App::PropertyBool", "CatalogBOMReport", "Catalog BOM")
@@ -236,7 +237,6 @@ def generateReport(application, root, reportType="Purchase", endTrim=0, includeA
         report.ScopeName = root.Name
         report.ReportSettings = json.dumps({"endTrim": endTrim, "includeAssemblies": includeAssemblies}, sort_keys=True)
         report.SolverVersion = SOLVER_VERSION
-        spreadsheet = model.getCatalogSpreadsheet(document)
         report.CatalogFile = spreadsheet.Document.FileName
         report.CatalogSheet = spreadsheet.Name
         if reportType == "Parts List":

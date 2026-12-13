@@ -19,7 +19,7 @@ def getSettings(document):
     return settingsObject
 
 
-def getCatalogSpreadsheet(document):
+def getCatalogSpreadsheet(document, hide=True):
     """Return the actual linked object, not a name or path-based substitute."""
     settingsObject = getSettings(document)
     if settingsObject is None:
@@ -31,7 +31,8 @@ def getCatalogSpreadsheet(document):
         raise ValueError("The catalog spreadsheet link is missing or unresolved. Check its source file and reselect it in Settings.")
     if not spreadsheet.isDerivedFrom("Spreadsheet::Sheet"):
         raise ValueError("The linked catalog object is not a spreadsheet.")
-    hideCatalogDependency(settingsObject)
+    if hide:
+        hideCatalogDependency(settingsObject)
     return spreadsheet
 
 
@@ -176,13 +177,15 @@ def validateAssignment(target, partNumber, quantity, unit=""):
     return targetKind
 
 
-def assignPartNumber(target, partNumber, quantity, unit="", manageTransaction=True):
+def assignPartNumber(target, partNumber, quantity, unit="", manageTransaction=True, catalogSpreadsheet=None):
     """Write an assignment, optionally inside an already validated batch transaction."""
     targetKind = validateAssignment(target, partNumber, quantity, unit)
     document = target.Document
     if manageTransaction:
         document.openTransaction("Catalog BOM Add PartNumber")
     try:
+        if catalogSpreadsheet is not None:
+            saveCatalogSpreadsheet(document, catalogSpreadsheet, manageTransaction=False)
         if "PartNumber" not in target.PropertiesList:
             target.addProperty("App::PropertyString", "PartNumber", "Catalog BOM")
         if "PartQuantity" in target.PropertiesList and target.getTypeIdOfProperty("PartQuantity") != "App::PropertyFloat":
@@ -205,7 +208,7 @@ def assignPartNumber(target, partNumber, quantity, unit="", manageTransaction=Tr
         raise
 
 
-def assignPartNumbers(targets, partNumber, quantity=None, unit=""):
+def assignPartNumbers(targets, partNumber, quantity=None, unit="", catalogSpreadsheet=None):
     """Apply one catalog key atomically; None preserves each object's usage quantity."""
     if not targets:
         raise ValueError("Select one or more part containers.")
@@ -223,6 +226,8 @@ def assignPartNumbers(targets, partNumber, quantity=None, unit=""):
         prepared.append((target, targetQuantity))
     document.openTransaction("Catalog BOM Bulk PartNumber")
     try:
+        if catalogSpreadsheet is not None:
+            saveCatalogSpreadsheet(document, catalogSpreadsheet, manageTransaction=False)
         for target, targetQuantity in prepared:
             assignPartNumber(target, partNumber, targetQuantity, unit, manageTransaction=False)
         document.recompute()
@@ -232,7 +237,7 @@ def assignPartNumbers(targets, partNumber, quantity=None, unit=""):
         raise
 
 
-def addMaterialLine(assembly, entry, quantity):
+def addMaterialLine(assembly, entry, quantity, catalogSpreadsheet=None):
     """Create one native BOM row for bulk usage, never one object per unit."""
     if assembly.isDerivedFrom("App::Link") or classifyTarget(assembly) != "assembly":
         raise ValueError("Select an assembly container, not a linked assembly instance.")
@@ -244,6 +249,8 @@ def addMaterialLine(assembly, entry, quantity):
     document = assembly.Document
     document.openTransaction("Catalog BOM Add Material Line")
     try:
+        if catalogSpreadsheet is not None:
+            saveCatalogSpreadsheet(document, catalogSpreadsheet, manageTransaction=False)
         material = document.addObject("App::Part", "MaterialLine")
         material.Label = f"{partNumber} - material"
         material.addProperty("App::PropertyBool", "MaterialLine", "Catalog BOM")

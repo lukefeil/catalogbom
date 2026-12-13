@@ -137,13 +137,14 @@ unsupported demands are surfaced as issues, so purchasing counts may be partial.
 Tests cover first-fit order, kerf, trim, repeated subassemblies, unit parsing, typed
 tabs/categories, profile persistence, regeneration, and unchanged part properties.
 
-readCatalog receives the spreadsheet directly. loadCatalog resolves the global
-preference against open files or opens the configured file, parses the selected
-sheet, and binds the consuming model's native link. On failure it closes only new
-documents without dependents, and always restores the active model. With no global
-preference, an existing saved model link is supported for migration. Catalog cells
-are not modified by ordinary reading or assignment. GUI code captures the target
-and actual spreadsheet reference before opening the browser.
+readCatalog receives the spreadsheet directly. resolveCatalog reads the configured
+or already-linked sheet without mutating the model and returns both the sheet and
+parsed rows. loadCatalog remains an explicit convenience that binds when a global
+or local source must be persisted. The resolver restores the active model and
+closes a newly opened source only if resolution fails. With no global preference,
+an existing saved model link is used without a redundant rewrite. GUI dialogs use
+the pure resolver; opening Lookup or canceling an assignment dialog does not add
+a model dependency.
 
 ### Embedded Local Catalog
 
@@ -199,9 +200,10 @@ Its view provider has ShowInTree=False. This is dependency bookkeeping, not the
 configuration source. Both owner and source must be saved for an external link;
 the native link preserves FreeCAD dependency loading and reference serialization.
 Identical bindings do not create repeated transactions. A new or changed binding
-uses a Catalog BOM dependency transaction and can mark the model modified before
-an assignment dialog opens. Cancellation preserves assignment properties, not
-necessarily this dependency bookkeeping.
+is written inside the accepted assignment, material-line, stock-placement, or BOM
+report transaction. Canceling a picker leaves the model unchanged. Lookup reads
+catalog data without creating a dependency or undo entry. BOM generation commits
+its report and any new catalog dependency together, so one Undo reverses both.
 
 SettingsDialog presents current/open documents and sheets and can run without an
 active model. It opens the configured source when needed; Browse reuses matching

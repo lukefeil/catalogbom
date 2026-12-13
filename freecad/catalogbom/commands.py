@@ -859,16 +859,39 @@ class CatalogDialog(QtWidgets.QDialog):
                 entries = self.entries
             entry = catalog.findEntry(entries, partNumber)
             if self.isPlacement:
-                dialog = StockPlacementDialog(self.placementDocument, entry, self.placementParent, self)
+                dialog = StockPlacementDialog(
+                    self.placementDocument,
+                    entry,
+                    self.placementParent,
+                    self,
+                    catalogSpreadsheet=self.spreadsheet,
+                )
                 if dialog.exec() != QtWidgets.QDialog.Accepted:
                     return
             elif self.materialAssembly is not None:
-                model.addMaterialLine(self.materialAssembly, entry, self.quantityEdit.value())
+                model.addMaterialLine(
+                    self.materialAssembly,
+                    entry,
+                    self.quantityEdit.value(),
+                    catalogSpreadsheet=self.spreadsheet,
+                )
             elif self.isBulk:
                 quantity = self.quantityEdit.value() if self.setBulkQuantity.isChecked() else None
-                model.assignPartNumbers(self.assignmentTargets, partNumber, quantity, entry["Unit"])
+                model.assignPartNumbers(
+                    self.assignmentTargets,
+                    partNumber,
+                    quantity,
+                    entry["Unit"],
+                    catalogSpreadsheet=self.spreadsheet,
+                )
             else:
-                model.assignPartNumber(self.target, partNumber, self.quantityEdit.value(), entry["Unit"])
+                model.assignPartNumber(
+                    self.target,
+                    partNumber,
+                    self.quantityEdit.value(),
+                    entry["Unit"],
+                    catalogSpreadsheet=self.spreadsheet,
+                )
         except Exception as error:
             showError(error)
             return
@@ -878,9 +901,10 @@ class CatalogDialog(QtWidgets.QDialog):
 class StockPlacementDialog(QtWidgets.QDialog):
     """Prompt for finished board/panel size while retaining catalog thickness/radius."""
 
-    def __init__(self, document, entry, assembly=None, parent=None):
+    def __init__(self, document, entry, assembly=None, parent=None, catalogSpreadsheet=None):
         super().__init__(parent or FreeCADGui.getMainWindow())
         self.document, self.entry, self.assembly = document, dict(entry), assembly
+        self.catalogSpreadsheet = catalogSpreadsheet
         self.placedPart = None
         spec = catalog.stockDimensions(FreeCAD, entry)
         self.setWindowTitle(translate("Place Stock - {partNumber}").format(partNumber=entry["PartNumber"]))
@@ -913,7 +937,15 @@ class StockPlacementDialog(QtWidgets.QDialog):
             if self.modeCombo.currentIndex() == 1:
                 finished["stockWidth"] = self.widthEdit.text()
             sizes = catalog.stockDimensions(FreeCAD, finished)
-            self.placedPart = placement.placeStock(FreeCAD, self.document, self.entry, sizes["stockLength"], sizes["stockWidth"], self.assembly)
+            self.placedPart = placement.placeStock(
+                FreeCAD,
+                self.document,
+                self.entry,
+                sizes["stockLength"],
+                sizes["stockWidth"],
+                self.assembly,
+                catalogSpreadsheet=self.catalogSpreadsheet,
+            )
             if FreeCAD.GuiUp and FreeCADGui.activeDocument() is not None:
                 FreeCADGui.activeDocument().activeView().fitAll()
         except Exception as error:
@@ -969,8 +1001,8 @@ class LookupDialog(QtWidgets.QDialog):
         try:
             manager = CatalogDialog(None, list(self.entries), spreadsheet=self.spreadsheet, catalogOnly=True, catalogDocument=self.target.Document)
             manager.exec()
-            self.entries[:] = catalog.loadCatalog(FreeCAD, self.target.Document)
-            self.spreadsheet = model.getCatalogSpreadsheet(self.target.Document)
+            self.spreadsheet, entries = catalog.resolveCatalog(FreeCAD, self.target.Document)
+            self.entries[:] = entries
             self.refresh()
         except Exception as error:
             for valueLabel in self.valueLabels.values():
@@ -1027,8 +1059,8 @@ class AddPartNumberCommand:
         try:
             targets = selectedAssignmentTargets()
             target = targets[0]
-            entries = catalog.loadCatalog(FreeCAD, target.Document)
-            CatalogDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document), targets=targets).exec()
+            spreadsheet, entries = catalog.resolveCatalog(FreeCAD, target.Document)
+            CatalogDialog(target, entries, spreadsheet=spreadsheet, targets=targets).exec()
         except Exception as error:
             showError(error)
 
@@ -1053,9 +1085,9 @@ class LookupPartNumberCommand:
                 raise ValueError("PartNumber has an incompatible existing property type.")
             if not target.PartNumber.strip():
                 raise ValueError("The selected object has no assigned PartNumber. Use Add PartNumber first.")
-            entries = catalog.loadCatalog(FreeCAD, target.Document)
+            spreadsheet, entries = catalog.resolveCatalog(FreeCAD, target.Document)
             catalog.findEntry(entries, target.PartNumber)
-            LookupDialog(target, entries, spreadsheet=model.getCatalogSpreadsheet(target.Document)).exec()
+            LookupDialog(target, entries, spreadsheet=spreadsheet).exec()
         except Exception as error:
             showError(error)
 
@@ -1092,8 +1124,8 @@ class AddMaterialLineCommand:
             assembly = selectedTarget()
             if assembly.isDerivedFrom("App::Link") or model.classifyTarget(assembly) != "assembly":
                 raise ValueError("Select the source assembly container to add a material line.")
-            entries = catalog.loadCatalog(FreeCAD, assembly.Document)
-            CatalogDialog(assembly, entries, spreadsheet=model.getCatalogSpreadsheet(assembly.Document), materialAssembly=assembly).exec()
+            spreadsheet, entries = catalog.resolveCatalog(FreeCAD, assembly.Document)
+            CatalogDialog(assembly, entries, spreadsheet=spreadsheet, materialAssembly=assembly).exec()
         except Exception as error:
             showError(error)
 
@@ -1219,8 +1251,8 @@ class PlaceStockCommand:
             document = FreeCAD.ActiveDocument
             if document is None:
                 raise ValueError("Open a document before placing stock.")
-            entries = catalog.loadCatalog(FreeCAD, document)
-            CatalogDialog(document, entries, spreadsheet=model.getCatalogSpreadsheet(document), placementDocument=document).exec()
+            spreadsheet, entries = catalog.resolveCatalog(FreeCAD, document)
+            CatalogDialog(document, entries, spreadsheet=spreadsheet, placementDocument=document).exec()
         except Exception as error:
             showError(error)
 

@@ -39,12 +39,12 @@ bundled runtime.
 
 ### 3. Catalog Loading And Undo Boundaries
 
-- [ ] Separate catalog resolution/reading from writing the model's native dependency.
-- [ ] Ensure canceling Add PartNumber/Add Material Line leaves no dependency mutation.
-- [ ] Ensure Lookup PartNumber does not modify the model or create an undo step.
-- [ ] Make Generate BOM's dependency and report changes one atomic document transaction.
-- [ ] Add regression tests for cancel, read-only lookup, undo count, failures, and report undo.
-- [ ] Commit and push this tested slice.
+- [x] Separate catalog resolution/reading from writing the model's native dependency.
+- [x] Ensure canceling Add PartNumber/Add Material Line leaves no dependency mutation.
+- [x] Ensure Lookup PartNumber does not modify the model or create an undo step.
+- [x] Make Generate BOM's dependency and report changes one atomic document transaction.
+- [x] Add regression tests for cancel, read-only lookup, undo count, failures, and report undo.
+- [x] Commit and push this tested slice.
 
 ### 4. Shareability And BOM Profiles
 

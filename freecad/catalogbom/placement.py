@@ -5,7 +5,7 @@ import math
 from . import catalog, model
 
 
-def placeStock(application, document, entry, length, width=None, parent=None):
+def placeStock(application, document, entry, length, width=None, parent=None, catalogSpreadsheet=None):
     """Make a finished stock piece and optionally round its four longitudinal edges."""
     import Part
     import PartDesign
@@ -24,6 +24,8 @@ def placeStock(application, document, entry, length, width=None, parent=None):
         raise ValueError("Choose a source assembly in the active document for placement.")
     document.openTransaction("Catalog BOM Place Stock")
     try:
+        if catalogSpreadsheet is not None:
+            model.saveCatalogSpreadsheet(document, catalogSpreadsheet, manageTransaction=False)
         container = document.addObject("App::Part", "StockPart")
         container.Label = entry["PartNumber"]
         body = document.addObject("PartDesign::Body", "StockBody")

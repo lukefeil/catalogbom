@@ -504,21 +504,22 @@ def openCatalog(application):
             application.setActiveDocument(previousDocument.Name)
 
 
-def loadCatalog(application, modelDocument):
-    """Resolve the global catalog and keep the consuming model's native dependency."""
+def resolveCatalog(application, modelDocument):
+    """Read the selected catalog without writing a dependency into the model."""
     local = activeLocalCatalog(modelDocument)
     if local is not None:
-        model.saveCatalogSpreadsheet(modelDocument, local)
-        return readCatalog(local, allowEmpty=True)
+        return local, readCatalog(local, allowEmpty=True)
     catalogFile, sheetName = preferences.getCatalogSelection(application)
     if not catalogFile and not sheetName:
-        return readCatalog(model.getCatalogSpreadsheet(modelDocument), allowEmpty=True)
+        spreadsheet = model.getCatalogSpreadsheet(modelDocument, hide=False)
+        return spreadsheet, readCatalog(spreadsheet, allowEmpty=True)
     if not catalogFile or not sheetName:
         raise ValueError("Select a catalog spreadsheet in Settings; the global preference is incomplete.")
     filePath = Path(catalogFile).expanduser().resolve()
     if not filePath.is_file():
         raise ValueError("The global catalog file is missing. Reselect it in Settings.")
     existingDocuments = application.listDocuments()
+    previousDocument = application.ActiveDocument
     try:
         sourceDocument = next((document for document in existingDocuments.values()
                                if document.FileName and Path(document.FileName).resolve() == filePath), None)
@@ -526,13 +527,26 @@ def loadCatalog(application, modelDocument):
             sourceDocument = application.openDocument(str(filePath))
         spreadsheet = sourceDocument.getObject(sheetName) if sourceDocument is not None else None
         entries = readCatalog(spreadsheet, allowEmpty=True)
-        model.saveCatalogSpreadsheet(modelDocument, spreadsheet)
-        return entries
-    finally:
+        return spreadsheet, entries
+    except Exception:
         currentDocuments = application.listDocuments()
         existingRoots = [document for name, document in currentDocuments.items() if name in existingDocuments]
         for documentName in set(currentDocuments) - set(existingDocuments):
             sourceDocument = currentDocuments[documentName]
             if not any(model.documentDependsOn(document, sourceDocument) for document in existingRoots):
                 application.closeDocument(documentName)
-        application.setActiveDocument(modelDocument.Name)
+        raise
+    finally:
+        activeDocument = previousDocument if previousDocument is not None else modelDocument
+        if activeDocument.Name in application.listDocuments():
+            application.setActiveDocument(activeDocument.Name)
+
+
+def loadCatalog(application, modelDocument):
+    """Resolve the selected catalog and persist its native dependency explicitly."""
+    spreadsheet, entries = resolveCatalog(application, modelDocument)
+    catalogFile, sheetName = preferences.getCatalogSelection(application)
+    if not catalogFile and not sheetName and activeLocalCatalog(modelDocument) is None:
+        return entries
+    model.saveCatalogSpreadsheet(modelDocument, spreadsheet)
+    return entries

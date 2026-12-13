@@ -146,8 +146,10 @@ Native dependencies are retained separately: each consuming model holds an
 internal spreadsheet link, hidden from the normal tree. This helper owns the
 FreeCAD document dependency; it is not the global setting. External dependencies
 require the model and source documents to be saved. Settings updates the active
-model's link when possible; other models update theirs when Add PartNumber or
-Lookup PartNumber next uses the global catalog. With an unsaved model, the global
+model's link when possible; other models add a link only when a catalog-backed
+write succeeds, such as Add PartNumber, Add Material Line, Place Stock, or Generate
+BOM. Lookup PartNumber is read-only and does not add a link. Canceling an assignment
+dialog leaves the model unchanged. With an unsaved model, the global
 preference can be saved, but save the model before using an external catalog.
 Save the model normally to persist its native dependency to disk.
 
