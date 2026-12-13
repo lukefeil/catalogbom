@@ -62,7 +62,9 @@ bundled runtime.
 ### 5. Packaging, CI, And Cleanup
 
 - [x] Add `pyproject.toml` with Ruff settings and a Ruff/Bandit CI quality job.
-- [ ] Confirm remote Ruff and Bandit results and resolve actionable findings.
+- [x] Move the GUI entry-point import above executable path-registration statements to avoid Ruff E402.
+- [ ] Run Ruff and Bandit in CI and resolve any remaining findings.
+- [ ] Add translation templates and coverage for exception text shown through `showError`.
 - [x] Split code and asset licensing into `LICENSE-Code` and `LICENSE-Assets`, preserving the existing MIT grant and updating package metadata/README.
 - [x] Remove unregistered `LoadDimensionsCommand` and update architecture references.
 - [x] Update architecture and user guide for package layout, localization, profiles, transactions, and report metadata.
@@ -76,3 +78,10 @@ bundled runtime.
 - [ ] Standard and native tests pass; FreeCAD startup and activation are verified.
 - [ ] CI checks pass on the pushed `main` branch.
 - [ ] Review the final diff and confirm the worktree is clean.
+
+## External Blockers
+
+- The final local packaging commit is `5b8d9bb`; public `main` is `bfcf5d5`.
+- GitHub rejected the workflow update because the active token lacks `workflow` scope. The token refresh was not authorized in-browser.
+- Ruff and Bandit have not been run locally; the machine has no isolated package runner. CI results require the workflow commit to be pushed.
+- The bundled Qt source catalog has no compiled non-English locale. GUI startup and workbench activation have not been verified in the interactive FreeCAD GUI.
