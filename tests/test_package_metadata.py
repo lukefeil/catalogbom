@@ -15,10 +15,12 @@ class PackageMetadataTests(unittest.TestCase):
         root = ElementTree.parse(packagePath).getroot()
 
         self.assertEqual(root.tag, NAMESPACE + "package")
-        self.assertEqual(root.findtext(NAMESPACE + "name"), "Catalog BOM")
+        self.assertEqual(root.findtext(NAMESPACE + "name"), "CatalogBOM")
         self.assertEqual(root.findtext(NAMESPACE + "date"), "2026-12-08")
+        maintainer = root.find(NAMESPACE + "maintainer")
+        self.assertEqual(maintainer.attrib.get("email"), "janssenlukas88@gmail.com")
 
-        initText = (ROOT / "catalogbom" / "__init__.py").read_text(encoding="utf-8")
+        initText = (ROOT / "freecad" / "catalogbom" / "__init__.py").read_text(encoding="utf-8")
         version = root.findtext(NAMESPACE + "version")
         self.assertIn(f'__version__ = "{version}"', initText)
 
@@ -33,6 +35,7 @@ class PackageMetadataTests(unittest.TestCase):
         workbench = root.find(NAMESPACE + "content/" + NAMESPACE + "workbench")
         self.assertIsNotNone(workbench)
         self.assertEqual(workbench.findtext(NAMESPACE + "classname"), "CatalogBOMWorkbench")
+        self.assertIsNone(workbench.find(NAMESPACE + "subdirectory"))
         self.assertTrue((ROOT / workbench.findtext(NAMESPACE + "icon")).is_file())
 
 

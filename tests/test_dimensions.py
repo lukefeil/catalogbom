@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, call
 
-from catalogbom import dimensions
+from freecad.catalogbom import dimensions
 
 
 def makeObject(typeId, name, document):

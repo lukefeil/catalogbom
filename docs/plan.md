@@ -19,13 +19,13 @@ bundled runtime.
 
 ### 1. Manifest And Package Layout
 
-- [ ] Move implementation to `freecad/catalogbom/`; use `freecad/catalogbom/init_gui.py`.
-- [ ] Remove legacy root `Init.py` and `InitGui.py` after startup tests cover the supported layout.
-- [ ] Convert internal imports to package-relative imports and update tests/documentation.
-- [ ] Set canonical metadata name to `CatalogBOM`; give maintainer a valid email; remove the legacy `.` subdirectory override.
-- [ ] Ensure version, icon, license files, and workbench metadata agree.
-- [ ] Validate with FreeCAD's `Metadata` parser and startup smoke tests.
-- [ ] Commit and push this tested slice.
+- [x] Move implementation to `freecad/catalogbom/`; use `freecad/catalogbom/init_gui.py`.
+- [x] Remove legacy root `Init.py` and `InitGui.py` after startup tests cover the supported layout.
+- [x] Convert internal imports to package-relative imports and update tests/documentation.
+- [x] Set canonical metadata name to `CatalogBOM`; give maintainer a valid email; remove the legacy `.` subdirectory override.
+- [x] Ensure version, icon, license files, and workbench metadata agree.
+- [x] Validate with FreeCAD's `Metadata` parser and startup smoke tests.
+- [x] Commit and push this tested slice.
 
 ### 2. UI Metadata, Localization, And Qt API
 

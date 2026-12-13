@@ -52,33 +52,27 @@ Use Upgrade Catalog Schema in Settings for existing sheets. No lookup sheets are
 ## Layout
 
 ```text
-catalogbom/                    # Installed directly under FreeCAD's Mod directory
-|-- Init.py                    # Startup hook; must remain GUI-independent
-|-- InitGui.py                 # GUI workbench registration
-|-- catalogbom/
-|   |-- __init__.py             # Implementation package and version
-|   |-- workbench.py            # GUI workbench class
-|   |-- commands.py             # Toolbar commands and Qt dialogs
-|   |-- model.py                # Document settings and property assignment
-|   |-- preferences.py          # User-wide FreeCAD workbench preference
-|   |-- dimensions.py           # Live nested-Body measurements on part containers
-|   `-- catalog.py              # Spreadsheet catalog reader
-|-- Resources/
-|   `-- icons/catalogbom.svg    # Workbench icon
-|-- tests/                     # Startup, catalog/model, and native smoke checks
-|-- package.xml                # FreeCAD Addon Manager metadata
-|-- CHANGELOG.md               # Release history
-|-- CONTRIBUTING.md            # Development and test guidance
-|-- SECURITY.md                # Vulnerability reporting
-`-- .github/workflows/tests.yml # GitHub Actions checks
+freecad/
+`-- catalogbom/                 # Addon Manager namespace package
+	|-- __init__.py             # Implementation package and version
+	|-- init_gui.py             # GUI workbench registration entry point
+	|-- workbench.py            # GUI workbench class
+	|-- commands.py              # Toolbar commands and Qt dialogs
+	|-- model.py                 # Document settings and property assignment
+	|-- preferences.py           # User-wide FreeCAD workbench preference
+	|-- dimensions.py            # Live nested-Body measurements on part containers
+	`-- catalog.py               # Spreadsheet catalog reader
+Resources/                       # Shared package icons
+tests/                           # Startup, catalog/model, and native smoke checks
+package.xml                      # FreeCAD Addon Manager metadata
+.github/workflows/tests.yml      # GitHub Actions checks
 ```
 
-`Init.py` and `InitGui.py` are FreeCAD entry points, not ordinary package imports.
-Keep class implementations in ordinary package modules: FreeCAD can execute startup
-hooks with separate global and local namespaces, unlike a normal module import.
-The implementation package and resource layout are conventions, not mandatory
-FreeCAD directories. Add command modules under `catalogbom/` when needed and load
-GUI commands inside `CatalogBOMWorkbench.Initialize()` to keep startup cheap.
+The workbench uses the `freecad.catalogbom` namespace package. FreeCAD discovers
+`freecad/catalogbom/init_gui.py`; there are no legacy root startup hooks. Internal
+modules use relative imports so the addon does not claim the global top-level name
+`catalogbom`. Load GUI commands inside `CatalogBOMWorkbench.Initialize()` to keep
+startup cheap.
 Keep headless logic independent of `FreeCADGui`; use FreeCAD's bundled Qt bindings
 if a custom interface becomes necessary rather than installing another Qt copy.
 
@@ -120,8 +114,8 @@ print(FreeCAD.getUserAppDataDir())
 ```
 
 Append `Mod/catalogbom` to that directory. Do not install only the inner Python
-package. Restart FreeCAD after changing startup hooks; inspect **View > Panels >
-Report view** for startup errors.
+package. Restart FreeCAD after installing or updating the addon; inspect **View >
+Panels > Report view** for startup errors.
 
 ## Development Checks
 

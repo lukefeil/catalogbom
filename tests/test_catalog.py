@@ -3,9 +3,9 @@
 import unittest
 from unittest.mock import Mock
 
-from catalogbom import model
-from catalogbom import catalog
-from catalogbom import preferences
+from freecad.catalogbom import model
+from freecad.catalogbom import catalog
+from freecad.catalogbom import preferences
 
 
 def makeTarget(typeId):

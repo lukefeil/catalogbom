@@ -588,9 +588,10 @@ repository and published as a native GitHub Wiki page. See
 [Wiki publishing](https://github.com/lukefeil/catalogbom/blob/main/wiki/README.md)
 for maintainer publication steps.
 
-Place the entire repository in FreeCAD's user module directory as `Mod/catalogbom`.
-The repository root must contain `Init.py` and `InitGui.py`; copying only the
-inner `catalogbom` package is not sufficient.
+Install Catalog BOM through FreeCAD's Addon Manager. For a development checkout,
+keep the repository intact so FreeCAD can discover `freecad/catalogbom/init_gui.py`.
+The implementation is the `freecad.catalogbom` package; there are no legacy root
+startup hooks.
 
 This development checkout is already located at
 `~/snap/freecad/common/Mod/catalogbom` for the Snap installation.
@@ -601,7 +602,8 @@ import FreeCAD
 print(FreeCAD.getUserAppDataDir())
 ```
 
-Use the `Mod/catalogbom` subdirectory of the printed user data directory.
+Use the Addon Manager for a normal installation. For manual development, place the
+complete repository in the installation's addon/module search location.
 Restart FreeCAD after installing the workbench.
 
 ## Opening The Workbench
@@ -615,8 +617,8 @@ Restart FreeCAD after installing the workbench.
 ## Troubleshooting
 
 If the workbench does not appear, check the installation path and confirm that
-both startup files are at the repository root. Restart FreeCAD after correcting
-the installation or editing startup files.
+`package.xml` and `freecad/catalogbom/init_gui.py` are present. Restart FreeCAD
+after installing or updating the workbench.
 
 For initialization errors, open **View > Panels > Report view** and capture the
 error text. Enable FreeCAD logging if a full startup traceback is needed.
@@ -656,7 +658,8 @@ runtime logs are separate from this project's unittest output in the terminal.
 A previous `name 'Path' is not defined` startup error was caused by executing a
 class definition inside the GUI startup hook with separate global and local
 namespaces. The class now lives in an ordinary package module. Ensure the updated
-`InitGui.py` and `catalogbom/workbench.py` are installed together, then restart.
+`freecad/catalogbom/init_gui.py` and `freecad/catalogbom/workbench.py` are
+installed together, then restart.
 
 ## Verification Status
 

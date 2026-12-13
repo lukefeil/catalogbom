@@ -22,8 +22,8 @@ The native command above is specific to the supported Snap layout; use the bundl
 
 - Prefer FreeCAD APIs and the Python standard library.
 - Keep headless logic independent of `FreeCADGui`.
-- Keep `Init.py` and `InitGui.py` lightweight.
-- Preserve startup behavior in both shared and separate execution namespaces.
+- Keep `freecad/catalogbom/init_gui.py` registration-only and GUI imports lazy.
+- Keep implementation imports relative to the `freecad.catalogbom` package.
 - Add focused tests for implementation and user-visible behavior changes.
 - Update `docs/architecture.md` and `wiki/User-Guide.md` when behavior or module responsibilities change.
 - Check package metadata and documentation links before a release.

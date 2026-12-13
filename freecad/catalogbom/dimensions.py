@@ -1,6 +1,6 @@
 """Live part-container dimensions sourced from one nested Part Design Body."""
 
-from catalogbom import model
+from . import model
 
 
 DIMENSION_AXES = (("Length", "XLength"), ("Width", "YLength"), ("Height", "ZLength"))

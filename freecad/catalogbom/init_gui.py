@@ -2,7 +2,7 @@
 
 import FreeCADGui
 
-from catalogbom.workbench import CatalogBOMWorkbench
+from .workbench import CatalogBOMWorkbench
 
 
 FreeCADGui.addWorkbench(CatalogBOMWorkbench())

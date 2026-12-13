@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
-from catalogbom import model, preferences
+from . import model, preferences
 
 
 BASE_COLUMNS = ("PartNumber", "Type", "Make", "Model", "Description", "NominalDimensions", "Unit")

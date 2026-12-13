@@ -2,7 +2,7 @@
 
 import math
 
-from catalogbom import catalog, model
+from . import catalog, model
 
 
 def placeStock(application, document, entry, length, width=None, parent=None):

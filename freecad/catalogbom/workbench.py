@@ -9,7 +9,7 @@ class CatalogBOMWorkbench(FreeCADGui.Workbench):
     MenuText = "Catalog BOM"
     ToolTip = "Catalog and bill of materials workbench"
     Icon = str(
-        Path(__file__).resolve().parent.parent
+        Path(__file__).resolve().parents[2]
         / "Resources"
         / "icons"
         / "catalogbom.svg"
@@ -17,7 +17,7 @@ class CatalogBOMWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         """Register GUI commands only when the workbench is first activated."""
-        from catalogbom.commands import registerCommands
+        from .commands import registerCommands
 
         commandNames = registerCommands()
         self.appendToolbar("Catalog BOM", commandNames)

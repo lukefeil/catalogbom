@@ -5,7 +5,7 @@ import math
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 
-from catalogbom import catalog, model, stock, dimensions
+from . import catalog, model, stock, dimensions
 
 
 REPORT_TYPES = ("Parts List", "Purchase List", "Cut Plan")

@@ -33,9 +33,9 @@ and publication instructions if pages change; Wiki publication is a separate pus
   they clarify purpose or contracts, and succinct comments for non-obvious logic,
   constraints, and design decisions. Explain why; avoid redundant line-by-line
   narration. Keep comments accurate as code changes.
-- Keep `Init.py` GUI-independent and `InitGui.py` limited to registration. Define
-  workbench classes in ordinary package modules to avoid FreeCAD startup-hook
-  namespace issues. Load future GUI commands lazily in `Initialize()`.
+- Keep `freecad/catalogbom/init_gui.py` limited to workbench registration. Define
+  workbench classes in ordinary package modules and load GUI commands lazily in
+  `Initialize()`.
 - Keep headless logic independent of `FreeCADGui`. If Qt is needed, use the
   bindings bundled with FreeCAD rather than introducing a separate Qt dependency.
 - Reuse existing patterns and add focused regression coverage for changed behavior.
@@ -73,7 +73,7 @@ snap run --shell freecad -c 'exec "$SNAP/usr/bin/FreeCAD" --log-file "$SNAP_USER
 ```
 
 When diagnosing FreeCAD failures, read this file directly if present. Check its
-modification time, inspect its tail, and search for `catalogbom`, `InitGui.py`,
+modification time, inspect its tail, and search for `catalogbom`, `init_gui.py`,
 `Traceback`, and the reported error. Preserve traceback context. Do not launch or
 close the user's GUI automatically, mistake an old log for current evidence, or
 claim a log was written merely because Report view mentions one. These are

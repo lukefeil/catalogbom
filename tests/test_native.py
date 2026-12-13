@@ -10,7 +10,7 @@ try:
 except ImportError:
     FreeCAD = None
 
-from catalogbom import catalog, model, preferences, dimensions, bom, placement
+from freecad.catalogbom import catalog, model, preferences, dimensions, bom, placement
 
 
 @unittest.skipUnless(FreeCAD is not None, "Requires FreeCAD's bundled Python")
@@ -88,7 +88,7 @@ class NativeTests(unittest.TestCase):
     def test_place_stock_browser_and_panel_prompt(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entry = {name: "" for name in catalog.COLUMNS}
@@ -164,7 +164,7 @@ class NativeTests(unittest.TestCase):
         import FreeCADGui
         from PySide import QtWidgets
         from unittest.mock import Mock
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -201,7 +201,7 @@ class NativeTests(unittest.TestCase):
         import Assembly
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -235,7 +235,7 @@ class NativeTests(unittest.TestCase):
     def test_bulk_assignments_preserve_quantities_and_undo_atomically(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.document.UndoMode = 1
@@ -270,7 +270,7 @@ class NativeTests(unittest.TestCase):
         import FreeCADGui
         from PySide import QtWidgets
         from unittest.mock import Mock
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.document.UndoMode = 1
@@ -321,7 +321,7 @@ class NativeTests(unittest.TestCase):
         import FreeCADGui
         from PySide import QtWidgets
         from unittest.mock import Mock
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = None
@@ -367,7 +367,7 @@ class NativeTests(unittest.TestCase):
     def test_command_icon_semantics_and_catalog_edit_symbols(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         iconRequests = []
@@ -433,7 +433,7 @@ class NativeTests(unittest.TestCase):
     def test_save_profile_without_generating_report(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         root = self.document.addObject("App::Part", "ProfileScope")
@@ -512,7 +512,7 @@ class NativeTests(unittest.TestCase):
     def test_local_checkbox_and_confirmed_transfer_preview(self):
         import FreeCADGui
         from PySide import QtWidgets, QtCore
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogTransferSource")
@@ -603,7 +603,7 @@ class NativeTests(unittest.TestCase):
     def test_create_empty_catalog_from_settings_without_changing_preferences(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom.commands import SettingsDialog
+        from freecad.catalogbom.commands import SettingsDialog
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = None
@@ -642,7 +642,7 @@ class NativeTests(unittest.TestCase):
     def test_settings_selects_current_spreadsheet_and_migrates_path(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom.commands import SettingsDialog
+        from freecad.catalogbom.commands import SettingsDialog
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         temporaryFolder = TemporaryDirectory()
@@ -669,7 +669,7 @@ class NativeTests(unittest.TestCase):
     def test_global_catalog_is_shared_while_models_keep_native_dependencies(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom.commands import SettingsDialog
+        from freecad.catalogbom.commands import SettingsDialog
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogBOMGlobalSource")
@@ -703,7 +703,7 @@ class NativeTests(unittest.TestCase):
     def test_settings_browse_cancel_and_dependency_retention(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom.commands import SettingsDialog
+        from freecad.catalogbom.commands import SettingsDialog
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sourceDocument = FreeCAD.newDocument("CatalogBOMBrowseSource")
@@ -953,7 +953,7 @@ class NativeTests(unittest.TestCase):
         import Assembly
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1002,7 +1002,7 @@ class NativeTests(unittest.TestCase):
     def test_stock_length_unit_defaults_and_purchase_piece_counts(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1077,7 +1077,7 @@ class NativeTests(unittest.TestCase):
     def test_catalog_browser_add_change_delete_confirmations(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1133,7 +1133,7 @@ class NativeTests(unittest.TestCase):
     def test_copy_part_prompts_for_key_then_opens_details(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1176,7 +1176,7 @@ class NativeTests(unittest.TestCase):
     def test_catalog_editor_rejects_duplicates_and_confirms_renames(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1203,7 +1203,7 @@ class NativeTests(unittest.TestCase):
     def test_lookup_refreshes_catalog_edits_even_when_assignment_is_canceled(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         sheet = self.createCatalogSheet(self.document)
@@ -1243,7 +1243,7 @@ class NativeTests(unittest.TestCase):
         import Part
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         assembly = self.document.addObject("Assembly::AssemblyObject", "Product")
@@ -1324,7 +1324,7 @@ class NativeTests(unittest.TestCase):
     def test_offscreen_dialog_filters_and_apply(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom.commands import CatalogDialog, SettingsDialog
+        from freecad.catalogbom.commands import CatalogDialog, SettingsDialog
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entries = [{"PartNumber": "PN-001", "Type": "Bolt", "Make": "Acme", "Model": "X", "Description": "A bolt", "NominalDimensions": "M6", "Unit": "ea"}]
@@ -1365,7 +1365,7 @@ class NativeTests(unittest.TestCase):
     def test_lookup_details_edit_apply_and_cancel(self):
         import FreeCADGui
         from PySide import QtWidgets
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         qtApplication = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         entries = [
@@ -1409,7 +1409,7 @@ class NativeTests(unittest.TestCase):
 
     def test_lookup_command_errors_and_registration(self):
         import FreeCADGui
-        from catalogbom import commands
+        from freecad.catalogbom import commands
 
         target = self.document.addObject("App::Part", "Part")
         with patch.object(commands, "selectedTarget", return_value=target), patch.object(commands, "showError") as errorHandler:

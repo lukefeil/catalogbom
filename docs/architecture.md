@@ -478,18 +478,17 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 
 | Path | Responsibility |
 | --- | --- |
-| `Init.py` | GUI-independent FreeCAD startup hook; currently only a docstring. |
-| `InitGui.py` | Imports and registers a `CatalogBOMWorkbench` instance. |
-| `catalogbom/__init__.py` | GUI-independent package entry point and version (`0.1.0`). |
-| `catalogbom/workbench.py` | GUI workbench class, icon path, and activation hook. |
-| `catalogbom/commands.py` | Toolbar handlers, Settings dialog, shared picker, lookup detail dialog. |
-| `catalogbom/model.py` | Internal native dependencies, dependency checks, target classification, transactional writes. |
-| `catalogbom/preferences.py` | Standard FreeCAD user-wide workbench catalog preference. |
-| `catalogbom/dimensions.py` | Report-time final-feature measurements and legacy binding compatibility. |
-| `catalogbom/placement.py` | Native board/panel Additive Box and longitudinal-filleting placement. |
-| `catalogbom/catalog.py` | GUI-independent evaluated parsing of the directly linked spreadsheet. |
-| `catalogbom/stock.py` | Pure first-fit-decreasing cross-cut planner in millimeters. |
-| `catalogbom/bom.py` | Occurrence demand collection, purchasing calculations, snapshot reports. |
+| `freecad/catalogbom/__init__.py` | GUI-independent `freecad.catalogbom` namespace package and version (`0.1.0`). |
+| `freecad/catalogbom/init_gui.py` | Addon Manager GUI entry point; registers the workbench. |
+| `freecad/catalogbom/workbench.py` | GUI workbench class, icon path, and activation hook. |
+| `freecad/catalogbom/commands.py` | Toolbar handlers, Settings dialog, shared picker, lookup detail dialog. |
+| `freecad/catalogbom/model.py` | Internal native dependencies, dependency checks, target classification, transactional writes. |
+| `freecad/catalogbom/preferences.py` | Standard FreeCAD user-wide workbench catalog preference. |
+| `freecad/catalogbom/dimensions.py` | Report-time final-feature measurements and legacy binding compatibility. |
+| `freecad/catalogbom/placement.py` | Native board/panel Additive Box and longitudinal-filleting placement. |
+| `freecad/catalogbom/catalog.py` | GUI-independent evaluated parsing of the directly linked spreadsheet. |
+| `freecad/catalogbom/stock.py` | Pure first-fit-decreasing cross-cut planner in millimeters. |
+| `freecad/catalogbom/bom.py` | Occurrence demand collection, purchasing calculations, snapshot reports. |
 | `Resources/icons/catalogbom.svg` | Workbench selector icon. |
 | `Resources/icons/settings.svg` | Settings toolbar icon. |
 | `Resources/icons/lookup.svg` | Lookup PartNumber toolbar icon. |
@@ -506,10 +505,10 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 
 ## Startup And Activation
 
-FreeCAD discovers the installed directory under its user `Mod` directory and
-executes the root startup hooks. `Init.py` does not import GUI modules and is safe
-for headless startup. During GUI startup, `InitGui.py` imports `FreeCADGui` and the
-workbench class, then calls `FreeCADGui.addWorkbench()` with an instance.
+FreeCAD's Addon Manager discovers the `freecad/catalogbom` package and its
+`init_gui.py` GUI entry point. The entry point imports `FreeCADGui` and the
+workbench class, then calls `FreeCADGui.addWorkbench()` with an instance. There
+are no legacy root-level `Init.py` or `InitGui.py` hooks.
 
 `CatalogBOMWorkbench` inherits from `FreeCADGui.Workbench`. Its `MenuText`,
 `ToolTip`, and `Icon` provide selector metadata; `GetClassName()` returns
@@ -520,16 +519,12 @@ module's location, not the working directory.
 BOM toolbar and menu. Command and Qt code is not loaded by the GUI registration
 hook at startup. No additional command framework is needed.
 
-## Startup Namespace Constraint
+## Package Import Boundary
 
-FreeCAD can execute `InitGui.py` with distinct global and local namespaces.
-Imports in the hook can then be visible to top-level expressions but unavailable
-inside class bodies or methods. Defining the workbench class directly in the hook
-previously caused `NameError: name 'Path' is not defined` during icon evaluation.
-
-Keep implementation classes in normally imported Python modules, where imports
-and definitions share a module namespace. Keep the hook registration-only and
-avoid relying on the hook's `__file__` being available.
+Addon modules are imported through `freecad.catalogbom`, not executed as root
+startup scripts. Internal imports are package-relative to avoid claiming the
+generic top-level name `catalogbom`. Implementation classes remain in normal
+modules, and GUI command imports stay lazy until workbench activation.
 
 ## Coding And Extension Boundaries
 

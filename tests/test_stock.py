@@ -4,8 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from catalogbom.stock import planCuts, planPanels
-from catalogbom import bom, catalog
+from freecad.catalogbom.stock import planCuts, planPanels
+from freecad.catalogbom import bom, catalog
 
 
 class StockTests(unittest.TestCase):

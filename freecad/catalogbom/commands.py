@@ -7,10 +7,10 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui, QtWidgets
 
-from catalogbom import catalog, model, preferences, dimensions, bom, placement
+from . import catalog, model, preferences, dimensions, bom, placement
 
 
-ICON_FOLDER = Path(__file__).resolve().parent.parent / "Resources" / "icons"
+ICON_FOLDER = Path(__file__).resolve().parents[2] / "Resources" / "icons"
 COMMAND_NAMES = ["CatalogBOM_Settings", "CatalogBOM_AddPartNumber", "CatalogBOM_LookupPartNumber", "CatalogBOM_AddMaterialLine", "CatalogBOM_PlaceStock", "CatalogBOM_GenerateBOM", "CatalogBOM_OpenCatalog", "CatalogBOM_StoreLocalCatalog"]
 
 
