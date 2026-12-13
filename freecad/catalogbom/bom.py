@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 from pathlib import Path
 
 from . import catalog, model, stock, dimensions
+from .errors import CatalogBOMError
 
 
 REPORT_TYPES = ("Parts List", "Purchase List", "Cut Plan")
@@ -37,15 +38,15 @@ def collectDemand(root, includeAssemblies=False, entries=None):
         source = target
         if target.isDerivedFrom("App::Link"):
             if getattr(target, "ElementCount", 0):
-                raise ValueError(f"Link arrays are not supported in BOM scope: {path}")
+                raise CatalogBOMError("Link arrays are not supported in BOM scope: {path}", path=path)
             if abs(getattr(target, "Scale", 1) - 1) > 1e-9:
-                raise ValueError(f"Scaled links are not supported in stock reports: {path}")
+                raise CatalogBOMError("Scaled links are not supported in stock reports: {path}", path=path)
             source = target.getLinkedObject(True)
             if source is None or source is target:
-                raise ValueError(f"Unresolved link in BOM scope: {path}")
+                raise CatalogBOMError("Unresolved link in BOM scope: {path}", path=path)
         identity = (source.Document.Name, source.Name)
         if identity in ancestors:
-            raise ValueError(f"Circular assembly hierarchy: {path}")
+            raise CatalogBOMError("Circular assembly hierarchy: {path}", path=path)
         if not source.isDerivedFrom("App::Part") and not source.isDerivedFrom("Assembly::AssemblyObject"):
             return
         isAssembly = model.classifyTarget(source) == "assembly"
@@ -53,11 +54,11 @@ def collectDemand(root, includeAssemblies=False, entries=None):
         isMaterial = "MaterialLine" in source.PropertiesList and source.MaterialLine
         ownQuantity = getattr(target, "PartQuantity", getattr(source, "PartQuantity", 1))
         if isinstance(ownQuantity, bool) or not isinstance(ownQuantity, (int, float)) or not math.isfinite(ownQuantity) or ownQuantity <= 0:
-            raise ValueError(f"Invalid usage quantity at {path}")
+            raise CatalogBOMError("Invalid usage quantity at {path}", path=path)
         if partNumber and (not isAssembly or includeAssemblies):
             quantity = float(Decimal(str(ownQuantity)) * Decimal(str(multiplier)))
             if isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or quantity <= 0:
-                raise ValueError(f"Invalid usage quantity at {path}")
+                raise CatalogBOMError("Invalid usage quantity at {path}", path=path)
             values = {}
             for name in ("Length", "Width", "Height"):
                 value = getattr(target, name, getattr(source, name, 0))

@@ -6,6 +6,19 @@ from unittest.mock import Mock
 from freecad.catalogbom import model
 from freecad.catalogbom import catalog
 from freecad.catalogbom import preferences
+from freecad.catalogbom.errors import CatalogBOMError
+
+
+class ErrorTranslationTests(unittest.TestCase):
+    def test_error_template_preserves_value_error_text_and_translates(self):
+        error = CatalogBOMError("PartNumber '{partNumber}' was not found.", partNumber="PN-404")
+
+        self.assertIsInstance(error, ValueError)
+        self.assertEqual(str(error), "PartNumber 'PN-404' was not found.")
+        self.assertEqual(
+            error.translated(lambda sourceText: "translated:" + sourceText),
+            "translated:PartNumber 'PN-404' was not found.",
+        )
 
 
 def makeTarget(typeId):

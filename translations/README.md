@@ -5,11 +5,12 @@ routes visible command and dialog strings through `FreeCAD.Qt.translate` and add
 this directory to FreeCAD's GUI language search path. No translated locale is
 currently bundled.
 
-To extract updated source strings, use Qt Linguist's `lupdate` with the custom
-`translate` function:
+Refresh literal GUI strings with Qt Linguist's `lupdate` and then merge the
+structured error templates and model-backed labels:
 
 ```sh
 lupdate -tr translate -recursive freecad/catalogbom -ts translations/CatalogBOM.ts
+python3 -m translations.catalog_sources
 ```
 
 In Qt Linguist, set the target language and complete the unfinished entries. Compile

@@ -1,9 +1,10 @@
 """Publication metadata checks that do not require a FreeCAD runtime."""
 
 from pathlib import Path
-import re
 import unittest
 import xml.etree.ElementTree as ElementTree
+
+from translations.catalog_sources import collectTranslationSources
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,18 +42,7 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertTrue((ROOT / workbench.findtext(NAMESPACE + "icon")).is_file())
 
     def test_gui_translation_sources_are_in_qt_catalog(self):
-        from freecad.catalogbom import bom, catalog
-
-        packagePath = ROOT / "freecad" / "catalogbom"
-        sourceStrings = set()
-        for sourcePath in packagePath.glob("*.py"):
-            sourceText = sourcePath.read_text(encoding="utf-8")
-            sourceStrings.update(re.findall(r'translate\("([^\"]+)"', sourceText))
-        sourceStrings.update(catalog.COLUMNS)
-        sourceStrings.update(catalog.CATALOG_TYPES)
-        sourceStrings.update(bom.REPORT_TYPES)
-        sourceStrings.update(("New", "Changed", "Unchanged", "(new)", "Destination -> Source", "Transfer", "Action"))
-
+        sourceStrings = collectTranslationSources()
         translationRoot = ElementTree.parse(ROOT / "translations" / "CatalogBOM.ts").getroot()
         catalogStrings = {
             message.findtext("source")

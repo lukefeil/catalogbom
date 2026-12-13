@@ -8,7 +8,7 @@ Place a checkout in the FreeCAD user `Mod` directory, restart FreeCAD, and run t
 
 ```sh
 python3 -m unittest discover -s tests -v
-ruff check freecad tests
+ruff check freecad tests translations
 bandit -q -r freecad
 ```
 

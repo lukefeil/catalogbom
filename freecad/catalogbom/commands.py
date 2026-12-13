@@ -8,6 +8,7 @@ import FreeCADGui
 from PySide import QtCore, QtGui, QtWidgets
 
 from . import catalog, model, preferences, bom, placement
+from .errors import CatalogBOMError
 from .i18n import translate
 
 
@@ -21,11 +22,12 @@ def commandIcon(iconFileName):
 
 
 def showError(error):
-    message = str(error)
-    FreeCAD.Console.PrintError(f"Catalog BOM: {message}\n")
+    diagnosticMessage = str(error)
+    message = error.translated(translate) if isinstance(error, CatalogBOMError) else translate(diagnosticMessage)
+    FreeCAD.Console.PrintError(f"Catalog BOM: {diagnosticMessage}\n")
     if not isinstance(error, ValueError):
         FreeCAD.Console.PrintError(traceback.format_exc())
-    QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), translate("Catalog BOM"), translate(message))
+    QtWidgets.QMessageBox.warning(FreeCADGui.getMainWindow(), translate("Catalog BOM"), message)
 
 
 def selectedAssignmentTargets():

@@ -58,6 +58,7 @@ freecad/
 	|-- init_gui.py             # GUI workbench registration entry point
 	|-- workbench.py            # GUI workbench class
 	|-- i18n.py                 # Qt translation context
+	|-- errors.py               # Structured, translatable validation errors
 	|-- commands.py              # Toolbar commands and Qt dialogs
 	|-- model.py                 # Document settings and property assignment
 	|-- preferences.py           # User-wide FreeCAD workbench preference
@@ -65,11 +66,9 @@ freecad/
 	`-- catalog.py               # Spreadsheet catalog reader
 Resources/                       # Shared package icons
 translations/                    # Qt Linguist source catalog and locale guidance
+translations/catalog_sources.py  # UI/error source collector and catalog updater
 tests/                           # Startup, catalog/model, and native smoke checks
 package.xml                      # FreeCAD Addon Manager metadata
-LICENSE-Code                     # MIT terms for code and documentation
-LICENSE-Assets                   # MIT terms for project SVG assets
-pyproject.toml                   # Ruff configuration and development tool group
 LICENSE-Code                     # MIT terms for code and documentation
 LICENSE-Assets                   # MIT terms for project SVG assets
 pyproject.toml                   # Ruff configuration and development tool group
@@ -132,7 +131,7 @@ Install the optional quality tools and run the checks from the repository root:
 ```sh
 python3 -m pip install --group dev
 python3 -m unittest discover -s tests -v
-ruff check freecad tests
+ruff check freecad tests translations
 bandit -q -r freecad
 ```
 

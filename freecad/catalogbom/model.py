@@ -2,6 +2,8 @@
 
 import math
 
+from .errors import CatalogBOMError
+
 SETTINGS_NAME = "CatalogBOMSettings"
 MAX_QUANTITY = 2147483647
 
@@ -146,12 +148,12 @@ def validateProperties(target):
     ):
         if propertyName in target.PropertiesList:
             if target.getTypeIdOfProperty(propertyName) not in allowedTypes:
-                raise ValueError(f"{propertyName} has an incompatible existing property type.")
+                raise CatalogBOMError("{propertyName} has an incompatible existing property type.", propertyName=propertyName)
             if any(expressionPath == propertyName for expressionPath, expressionText in target.ExpressionEngine):
-                raise ValueError(f"Remove the expression on {propertyName} before assigning it.")
+                raise CatalogBOMError("Remove the expression on {propertyName} before assigning it.", propertyName=propertyName)
             editorMode = target.getEditorMode(propertyName)
             if editorMode == 1 or (isinstance(editorMode, (list, tuple)) and "ReadOnly" in editorMode):
-                raise ValueError(f"{propertyName} is not editable on the selected object.")
+                raise CatalogBOMError("{propertyName} is not editable on the selected object.", propertyName=propertyName)
 
 
 def validateMaterialQuantity(quantity, unit):

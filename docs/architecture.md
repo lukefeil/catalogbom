@@ -481,6 +481,7 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 | `freecad/catalogbom/init_gui.py` | Addon Manager GUI entry point; registers the workbench. |
 | `freecad/catalogbom/workbench.py` | GUI workbench class, icon path, and activation hook. |
 | `freecad/catalogbom/i18n.py` | Qt translation context for GUI source strings. |
+| `freecad/catalogbom/errors.py` | Structured error templates for translatable runtime validation messages. |
 | `freecad/catalogbom/commands.py` | Toolbar handlers, Settings dialog, shared picker, lookup detail dialog. |
 | `freecad/catalogbom/model.py` | Internal native dependencies, dependency checks, target classification, transactional writes. |
 | `freecad/catalogbom/preferences.py` | Standard FreeCAD user-wide workbench catalog preference. |
@@ -494,6 +495,7 @@ stays under docs and is linked from the Wiki. No duplicate docs guide is maintai
 | `Resources/icons/lookup.svg` | Lookup PartNumber toolbar icon. |
 | `Resources/icons/dimensions.svg` | Project-owned Place Stock icon. |
 | `translations/CatalogBOM.ts` | Qt Linguist source template; translated `.qm` locales are not bundled. |
+| `translations/catalog_sources.py` | AST-based source collector and Qt catalog updater for UI and error strings. |
 | `tests/test_startup.py` | Standard-library startup regression tests. |
 | `tests/test_catalog.py` | Catalog and model regressions with simulated APIs. |
 | `tests/test_dimensions.py` | Dimension source, property, and transaction regressions. |

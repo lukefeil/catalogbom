@@ -6,6 +6,7 @@ from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from . import model, preferences
+from .errors import CatalogBOMError
 
 
 BASE_COLUMNS = ("PartNumber", "Type", "Make", "Model", "Description", "NominalDimensions", "Unit")
@@ -203,7 +204,7 @@ def applyCatalogChanges(source, destination, selectedChanges):
         price(entry)
         for name in COLUMNS:
             if entry[name] and normalizedHeader(name) not in headers:
-                raise ValueError(f"Destination lacks {name}. Upgrade its schema in Settings first.")
+                raise CatalogBOMError("Destination lacks {name}. Upgrade its schema in Settings first.", name=name)
         rowNumber = rowByNumber.get(partNumber)
         if rowNumber is None:
             rowNumber = nextRow
@@ -348,7 +349,12 @@ def readSheet(sheet):
         try:
             return str(sheet.get(cellAddress)).strip()
         except Exception as error:
-            raise ValueError(f"Cannot read {sheet.Label}.{cellAddress}: {error}") from error
+            raise CatalogBOMError(
+                "Cannot read {sheet}.{cell}: {error}",
+                sheet=sheet.Label,
+                cell=cellAddress,
+                error=error,
+            ) from error
 
     headers = {}
     rowNumbers = set()
@@ -362,7 +368,7 @@ def readSheet(sheet):
             header = normalizedHeader(cellValue(cellAddress))
             if header:
                 if header in headers:
-                    raise ValueError(f"Duplicate header in spreadsheet {sheet.Label}.")
+                    raise CatalogBOMError("Duplicate header in spreadsheet {label}.", label=sheet.Label)
                 headers[header] = columnLetters
         else:
             rowNumbers.add(rowNumber)
@@ -381,14 +387,21 @@ def readCatalog(spreadsheet, allowEmpty=False):
     headers, rows = readSheet(spreadsheet)
     requiredHeaders = {normalizedHeader(columnName) for columnName in BASE_COLUMNS}
     if not requiredHeaders.issubset(headers):
-        raise ValueError("The selected spreadsheet needs row-1 headers: " + ", ".join(COLUMNS) + ".")
+        raise CatalogBOMError(
+            "The selected spreadsheet needs row-1 headers: {headers}.",
+            headers=", ".join(COLUMNS),
+        )
     entries = []
     partNumbers = set()
     for rowNumber, values in rows:
         entry = {columnName: values.get(normalizedHeader(columnName), values.get("stockwith", "") if columnName == "stockWidth" else "") for columnName in COLUMNS}
         partNumber = entry["PartNumber"]
         if not partNumber or partNumber in partNumbers:
-            raise ValueError(f"Missing or duplicate PartNumber in {spreadsheet.Label}, row {rowNumber}.")
+            raise CatalogBOMError(
+                "Missing or duplicate PartNumber in {label}, row {row}.",
+                label=spreadsheet.Label,
+                row=rowNumber,
+            )
         partNumbers.add(partNumber)
         entries.append(entry)
     if not entries and not allowEmpty:
@@ -404,7 +417,7 @@ def writeEntry(spreadsheet, entry, previousPartNumber=None):
             values[columnName] = ""
             continue
         if columnName not in entry or not isinstance(entry[columnName], str):
-            raise ValueError(f"Provide a text value for {columnName}.")
+            raise CatalogBOMError("Provide a text value for {columnName}.", columnName=columnName)
         values[columnName] = entry[columnName].strip()
     if not values["PartNumber"]:
         raise ValueError("PartNumber is required.")
@@ -421,7 +434,10 @@ def writeEntry(spreadsheet, entry, previousPartNumber=None):
         packageSize(values)
     price(values)
     if any(existing["PartNumber"] == values["PartNumber"] and existing["PartNumber"] != previousPartNumber for existing in entries):
-        raise ValueError(f"PartNumber '{values['PartNumber']}' already exists in the catalog.")
+        raise CatalogBOMError(
+            "PartNumber '{partNumber}' already exists in the catalog.",
+            partNumber=values["PartNumber"],
+        )
     headers, rows = readSheet(spreadsheet)
     if previousPartNumber is None:
         populatedRows = [int(match.group(1)) for cellAddress in spreadsheet.getNonEmptyCells()
@@ -473,7 +489,7 @@ def findEntry(entries, partNumber):
     for entry in entries:
         if entry["PartNumber"] == partNumber:
             return entry
-    raise ValueError(f"PartNumber '{partNumber}' was not found in the catalog.")
+    raise CatalogBOMError("PartNumber '{partNumber}' was not found in the catalog.", partNumber=partNumber)
 
 
 def openCatalog(application):

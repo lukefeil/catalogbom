@@ -1,6 +1,7 @@
 """Live part-container dimensions sourced from one nested Part Design Body."""
 
 from . import model
+from .errors import CatalogBOMError
 
 
 DIMENSION_AXES = (("Length", "XLength"), ("Width", "YLength"), ("Height", "ZLength"))
@@ -71,12 +72,18 @@ def loadDimensions(target):
         if propertyName not in container.PropertiesList:
             continue
         if container.getTypeIdOfProperty(propertyName) != "App::PropertyLength":
-            raise ValueError(f"{propertyName} already exists with an incompatible property type.")
+            raise CatalogBOMError(
+                "{propertyName} already exists with an incompatible property type.",
+                propertyName=propertyName,
+            )
         editorMode = container.getEditorMode(propertyName)
         if editorMode == 1 or (isinstance(editorMode, (list, tuple)) and "ReadOnly" in editorMode):
-            raise ValueError(f"{propertyName} is read-only on the part container.")
+            raise CatalogBOMError("{propertyName} is read-only on the part container.", propertyName=propertyName)
         if existingExpressions.get(propertyName) not in (None, expressionText, legacyExpressions[propertyName]):
-            raise ValueError(f"{propertyName} already has another expression; it will not be overwritten.")
+            raise CatalogBOMError(
+                "{propertyName} already has another expression; it will not be overwritten.",
+                propertyName=propertyName,
+            )
     document = container.Document
     document.openTransaction("Catalog BOM Load Dimensions")
     try:
@@ -87,7 +94,10 @@ def loadDimensions(target):
             container.setExpression(propertyName, expressionText)
         document.recompute()
         if "Invalid" in container.State:
-            raise ValueError(f"Dimension expressions could not be evaluated: {container.getStatusString()}")
+            raise CatalogBOMError(
+                "Dimension expressions could not be evaluated: {status}",
+                status=container.getStatusString(),
+            )
         document.commitTransaction()
     except Exception:
         document.abortTransaction()

@@ -2,6 +2,8 @@
 
 import math
 
+from .errors import CatalogBOMError
+
 
 def crosscutKerf(available, length, kerf):
     """Exact usable lengths need no cross-cut; splits must have room for the blade."""
@@ -14,7 +16,7 @@ def planCuts(stockLength, kerf, cutLengths, endTrim=0):
     """Charge kerf only for splits, trying older stock pieces first."""
     for value, name in ((stockLength, "Stock length"), (kerf, "Kerf"), (endTrim, "End trim")):
         if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-            raise ValueError(f"{name} must be a finite nonnegative length.")
+            raise CatalogBOMError("{name} must be a finite nonnegative length.", name=name)
     capacity = stockLength - 2 * endTrim
     if capacity <= 0:
         raise ValueError("Stock must have usable length after end trimming.")

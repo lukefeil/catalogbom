@@ -6,8 +6,8 @@ from .i18n import translate
 
 
 class CatalogBOMWorkbench(FreeCADGui.Workbench):
-    MenuText = translate("Catalog BOM")
-    ToolTip = translate("Catalog and bill of materials workbench")
+    MenuText = "Catalog BOM"
+    ToolTip = "Catalog and bill of materials workbench"
     Icon = "catalogbom.svg"
 
     def Initialize(self):

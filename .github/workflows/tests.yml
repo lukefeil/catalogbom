@@ -32,6 +32,6 @@ jobs:
       - name: Install quality tools
         run: python -m pip install --group dev
       - name: Run Ruff
-        run: ruff check freecad tests
+        run: ruff check freecad tests translations
       - name: Run Bandit
         run: bandit -q -r freecad

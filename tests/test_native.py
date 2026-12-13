@@ -397,6 +397,23 @@ class NativeTests(unittest.TestCase):
                 self.assertTrue(button.toolTip())
             browser.reject()
 
+    def test_error_dialog_translates_structured_error_templates(self):
+        from freecad.catalogbom import commands
+        from freecad.catalogbom.errors import CatalogBOMError
+
+        error = CatalogBOMError("PartNumber '{partNumber}' was not found.", partNumber="PN-404")
+        with patch.object(commands, "translate", side_effect=lambda sourceText: f"translated:{sourceText}"), patch.object(
+            commands.QtWidgets.QMessageBox, "warning"
+        ) as warning, patch.object(commands.FreeCAD.Console, "PrintError"), patch.object(
+            commands.FreeCADGui, "getMainWindow", return_value=None, create=True
+        ):
+            commands.showError(error)
+        warning.assert_called_once_with(
+            None,
+            "translated:Catalog BOM",
+            "translated:PartNumber 'PN-404' was not found.",
+        )
+
     def test_translated_choice_labels_keep_stable_values(self):
         import FreeCADGui
         from PySide import QtWidgets
