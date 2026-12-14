@@ -76,7 +76,7 @@ bundled runtime.
 
 - [x] Addon Manager metadata parses and identifies the `CatalogBOM` workbench from the new layout.
 - [x] Standard and native tests pass.
-- [ ] FreeCAD GUI startup and workbench activation are verified interactively.
+- [x] FreeCAD GUI startup and workbench activation are verified interactively.
 - [x] CI checks pass on the pushed `main` branch.
 - [x] Review the final diff and confirm the worktree is clean.
 
@@ -84,4 +84,4 @@ bundled runtime.
 
 - All implementation and quality fixes are published on public `main`; GitHub Actions passed the Python 3.11/3.14 startup matrix, Ruff, and Bandit on 2026-12-13.
 - The bundled Qt source catalog has no compiled non-English locale.
-- GUI startup and workbench activation have not been verified in the interactive FreeCAD application.
+- User-confirmed GUI smoke test on 2026-12-13: FreeCAD launched, Catalog BOM loaded, and a BOM was generated from a model with existing PartNumber assignments.
